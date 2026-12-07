@@ -44,3 +44,9 @@ application:
   autotrade:
     tick-seconds: 60                    # how often the auto-trading job looks for new bars (which symbols it fetches depends on each strategy's timeframe)
   cors-allowed-origins: http://localhost:5173   # EngineUI's Vite dev server
+  security:
+    jwt-secret: 'local-dev-only-jwt-secret-change-me-0123456789'   # HMAC-SHA256 key for the API's login tokens, >= 32 bytes
+    token-ttl-minutes: 720              # a login lasts 12 hours
+    bootstrap-admin:                    # created at startup only while app_user is empty
+      username: admin
+      password: 'admin123'

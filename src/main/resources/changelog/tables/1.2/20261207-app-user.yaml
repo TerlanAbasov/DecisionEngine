@@ -1,0 +1,50 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261207-app-user
+            author: Tarlan Abasov
+            comment: >
+                Accounts that may call the API (EngineUI login). Passwords are BCrypt hashes, never plain text. role is ADMIN
+                (may manage users) or USER. The first ADMIN is created at startup from application.security.bootstrap-admin
+                when the table is empty. Everything is new, nothing existing changes.
+            changes:
+                -   createTable:
+                        tableName: app_user
+                        columns:
+                            -   column:
+                                    name: id
+                                    type: BIGINT
+                                    autoIncrement: true
+                                    constraints:
+                                        primaryKey: true
+                                        nullable: false
+                            -   column:
+                                    name: username
+                                    type: VARCHAR(64)
+                                    constraints:
+                                        nullable: false
+                                        unique: true
+                                        uniqueConstraintName: uk_app_user_username
+                            -   column:
+                                    name: password_hash
+                                    type: VARCHAR(100)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: role
+                                    type: VARCHAR(16)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: enabled
+                                    type: BOOLEAN
+                                    defaultValueBoolean: true
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: created_at
+                                    type: TIMESTAMP
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: last_login_at
+                                    type: TIMESTAMP

@@ -16,6 +16,7 @@ public class ApplicationProperties {
     private final Alpaca alpaca = new Alpaca();
     private final ExecutionEngine executionEngine = new ExecutionEngine();
     private final Autotrade autotrade = new Autotrade();
+    private final Security security = new Security();
     private double defaultHistoryYears = 6.5;
     private String corsAllowedOrigins = "http://localhost:5173";
 
@@ -53,5 +54,24 @@ public class ApplicationProperties {
     @Getter
     public static class Autotrade {
         private int tickSeconds = 30;
+    }
+
+    @Setter
+    @Getter
+    public static class Security {
+        /** HMAC key the API's JWTs are signed with: at least 32 bytes, kept secret. */
+        private String jwtSecret = "";
+        /** How long a login stays valid. */
+        private long tokenTtlMinutes = 720;
+
+        private final BootstrapAdmin bootstrapAdmin = new BootstrapAdmin();
+
+        /** The ADMIN created at startup when app_user is empty; ignored once any account exists. */
+        @Setter
+        @Getter
+        public static class BootstrapAdmin {
+            private String username = "admin";
+            private String password = "";
+        }
     }
 }
