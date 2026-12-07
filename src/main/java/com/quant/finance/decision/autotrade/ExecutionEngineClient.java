@@ -1,6 +1,10 @@
 package com.quant.finance.decision.autotrade;
 
+import com.quant.finance.decision.auth.JwtService;
+import com.quant.finance.decision.auth.UserLoggingFilter;
 import feign.Logger;
+import feign.RequestInterceptor;
+import org.slf4j.MDC;
 import feign.codec.ErrorDecoder;
 import feign.error.AnnotationErrorDecoder;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -22,6 +26,19 @@ public interface ExecutionEngineClient {
         @Bean
         Logger.Level feignLoggerLevel() {
             return Logger.Level.BASIC;
+        }
+
+        /**
+         * Every call carries a fresh service token (same secret as user logins). When a user triggered the call, the
+         * token names them, so ExecutionEngine's logs and orders show decision-engine/&lt;user&gt;.
+         */
+        @Bean
+        RequestInterceptor executionEngineAuth(JwtService jwtService) {
+            return template -> {
+                String user = MDC.get(UserLoggingFilter.MDC_KEY);
+                String actingUser = user == null || UserLoggingFilter.ANONYMOUS_USER.equals(user) ? null : user;
+                template.header("Authorization", "Bearer " + jwtService.issueServiceToken(actingUser));
+            };
         }
 
         @Bean
