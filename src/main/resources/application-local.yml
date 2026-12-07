@@ -10,8 +10,8 @@ spring:
     name: DecisionEngine
   datasource:
     url: jdbc:postgresql://127.0.0.1:5432/decision_engine
-    username: ${DECISION_ENGINE_USER}
-    password: ${DECISION_ENGINE_PASSWORD}
+    username: decision_engine #${DECISION_ENGINE_USER}
+    password: decision_engine_2027 #${DECISION_ENGINE_PASSWORD}
   jpa:
     hibernate:
       ddl-auto: validate        # schema is owned by Liquibase (see changelog/master.yaml)

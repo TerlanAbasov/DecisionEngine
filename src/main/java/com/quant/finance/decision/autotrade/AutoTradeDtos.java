@@ -26,7 +26,7 @@ public final class AutoTradeDtos {
             String status,
             String response) {
 
-        static CommandDto of(AutoTradeCommandEntity command) {
+        public static CommandDto of(AutoTradeCommandEntity command) {
             return new CommandDto(
                     command.getId(),
                     command.getCreatedAt(),

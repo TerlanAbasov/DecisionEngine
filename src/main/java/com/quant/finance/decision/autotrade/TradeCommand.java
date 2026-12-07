@@ -46,7 +46,7 @@ public record TradeCommand(
     }
 
     /** The command for a signal the user chose to forward by hand; only LONG and SHORT can be traded. Only the close is known here. */
-    static TradeCommand of(SignalDto signal, AutoTradeSettings settings) {
+    public static TradeCommand of(SignalDto signal, AutoTradeSettings settings) {
         Side side =
                 switch (signal.signal()) {
                     case "LONG" -> Side.BUY;

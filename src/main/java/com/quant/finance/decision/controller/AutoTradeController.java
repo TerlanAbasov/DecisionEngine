@@ -1,8 +1,15 @@
-package com.quant.finance.decision.autotrade;
+package com.quant.finance.decision.controller;
 
+import com.quant.finance.decision.autotrade.AutoTradeCommandEntity;
+import com.quant.finance.decision.autotrade.AutoTradeConfigService;
 import com.quant.finance.decision.autotrade.AutoTradeDtos.CommandDto;
 import com.quant.finance.decision.autotrade.AutoTradeDtos.PageDto;
 import com.quant.finance.decision.autotrade.AutoTradeDtos.StatusDto;
+import com.quant.finance.decision.autotrade.AutoTradeJob;
+import com.quant.finance.decision.autotrade.AutoTradeSettings;
+import com.quant.finance.decision.autotrade.CommandLog;
+import com.quant.finance.decision.autotrade.CommandSender;
+import com.quant.finance.decision.autotrade.TradeCommand;
 import com.quant.finance.decision.dto.Dtos.SignalDto;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;

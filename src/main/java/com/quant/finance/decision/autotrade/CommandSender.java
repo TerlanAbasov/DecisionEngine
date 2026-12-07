@@ -46,7 +46,7 @@ public class CommandSender {
         }
     }
 
-    String sendOrThrow(TradeCommand command) {
+    public String sendOrThrow(TradeCommand command) {
         SendResult result = send(command);
         if (result.status() != CommandStatus.SENT) {
             throw new ExecutionEngineException(result.message());
