@@ -51,3 +51,5 @@ databaseChangeLog:
             file: changelog/tables/1.1/20260922-auto-trade.yaml
     -   include:
             file: changelog/tables/1.1/20260923-drop-alpaca-trading.yaml
+    -   include:
+            file: changelog/tables/1.2/20261207-app-user.yaml

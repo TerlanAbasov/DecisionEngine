@@ -1,7 +1,10 @@
 package com.quant.finance.decision.config;
 
+import com.quant.finance.decision.auth.UserLoggingFilter;
 import io.micrometer.context.ContextExecutorService;
+import io.micrometer.context.ContextRegistry;
 import io.micrometer.context.ContextSnapshotFactory;
+import io.micrometer.context.integration.Slf4jThreadLocalAccessor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
@@ -21,7 +24,13 @@ public class ExecutorConfig {
     public static final String BACKTEST_EXECUTOR = "backtestExecutor";
     public static final String BACKTEST_JOB_EXECUTOR = "backtestJobExecutor";
 
-    /** Captures the submitting thread's context (trace id, span) so pool threads log under the same trace. */
+    static {
+        // carry the MDC "user" (who started the work) onto the pool threads too
+        ContextRegistry.getInstance()
+                .registerThreadLocalAccessor(new Slf4jThreadLocalAccessor(UserLoggingFilter.MDC_KEY));
+    }
+
+    /** Captures the submitting thread's context (trace id, span, user) so pool threads log under the same trace and user. */
     private static final ContextSnapshotFactory CONTEXT_SNAPSHOTS =
             ContextSnapshotFactory.builder().build();
 

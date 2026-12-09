@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.quant.finance.decision.autotrade.AutoTradeSettings.OrderType;
 import com.quant.finance.decision.autotrade.AutoTradeSettings.TimeInForce;
+import com.quant.finance.decision.controller.AutoTradeController;
 import com.quant.finance.decision.controller.GlobalExceptionHandler;
 import java.time.Instant;
 import java.util.List;

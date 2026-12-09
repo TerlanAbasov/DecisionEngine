@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 @Component
 @Slf4j
 @RequiredArgsConstructor
-class CommandLog {
+public class CommandLog {
 
     private final AutoTradeCommandRepository repo;
     private final Clock clock;
@@ -70,7 +70,7 @@ class CommandLog {
         repo.save(row);
     }
 
-    Page<AutoTradeCommandEntity> page(int page, int size) {
+    public Page<AutoTradeCommandEntity> page(int page, int size) {
         return repo.findAllByOrderByIdDesc(PageRequest.of(Math.max(0, page), Math.max(1, Math.min(200, size))));
     }
 

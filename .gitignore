@@ -9,3 +9,6 @@ build/
 
 # runtime logs
 logs/
+
+# local secrets (loaded automatically by Spring Boot from ./config)
+config/application-*.yml
