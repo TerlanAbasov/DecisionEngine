@@ -2,6 +2,7 @@ package com.quant.finance.decision.client;
 
 import com.quant.finance.decision.error.AlpacaApiException;
 import feign.FeignException;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** How {@link AlpacaClient} is called: failures become {@link AlpacaApiException}; reads are retried. */
@@ -9,6 +10,13 @@ public final class AlpacaCalls {
     private AlpacaCalls() {}
 
     private static final int READ_ATTEMPTS = 3;
+
+    /** Told about every call that finally failed (after retries); set once at startup to publish {@code AlpacaErrorEvent}s. */
+    private static volatile Consumer<AlpacaApiException> failureListener = e -> {};
+
+    public static void onFailure(Consumer<AlpacaApiException> listener) {
+        failureListener = listener == null ? e -> {} : listener;
+    }
 
     /** A read, retried on rate limits, server errors and network failures. */
     public static <T> T read(Supplier<T> call) {
@@ -19,6 +27,7 @@ public final class AlpacaCalls {
             } catch (AlpacaApiException e) {
                 last = e;
                 if (!e.transientFailure() || attempt == READ_ATTEMPTS) {
+                    report(e);
                     throw e;
                 }
                 pause(400L * attempt);
@@ -41,6 +50,14 @@ public final class AlpacaCalls {
         return status >= 400
                 ? new AlpacaApiException(status, exception.getMessage())
                 : new AlpacaApiException("Could not reach Alpaca: " + exception.getMessage(), exception);
+    }
+
+    private static void report(AlpacaApiException exception) {
+        try {
+            failureListener.accept(exception);
+        } catch (RuntimeException ignored) {
+            // a listener problem must never replace the Alpaca error the caller handles
+        }
     }
 
     private static void pause(long ms) {

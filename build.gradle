@@ -33,6 +33,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-liquibase'
     implementation 'org.springframework.boot:spring-boot-starter-security'
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'   // Nimbus JWT encode/decode for the API's bearer tokens
+    implementation 'org.telegram:telegrambots-longpolling:7.11.0'   // DecisionEngine's own Telegram bot: receives commands
+    implementation 'org.telegram:telegrambots-client:7.11.0'        // ...and sends notifications
     implementation 'org.springframework.boot:spring-boot-micrometer-tracing-brave'
     implementation 'io.micrometer:micrometer-tracing-bridge-brave'
     implementation 'io.github.openfeign:feign-micrometer'

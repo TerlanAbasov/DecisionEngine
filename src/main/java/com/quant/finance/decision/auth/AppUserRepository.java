@@ -11,4 +11,6 @@ public interface AppUserRepository extends JpaRepository<AppUserEntity, Long> {
     boolean existsByUsername(String username);
 
     List<AppUserEntity> findAllByOrderByUsernameAsc();
+
+    Optional<AppUserEntity> findByTelegramUserId(Long telegramUserId);
 }

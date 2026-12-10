@@ -3,10 +3,13 @@ package com.quant.finance.decision.job;
 import com.quant.finance.decision.config.ExecutorConfig;
 import com.quant.finance.decision.domain.JobKind;
 import com.quant.finance.decision.domain.JobStatus;
+import com.quant.finance.decision.dto.Dtos.BacktestResultDto;
 import com.quant.finance.decision.dto.Dtos.JobDto;
 import com.quant.finance.decision.entity.BacktestJobEntity;
 import com.quant.finance.decision.error.JobCancelledException;
 import com.quant.finance.decision.error.JobConflictException;
+import com.quant.finance.decision.event.Actor;
+import com.quant.finance.decision.event.Events.BacktestJobFinishedEvent;
 import com.quant.finance.decision.repository.BacktestJobRepository;
 import com.quant.finance.decision.service.JsonCodec;
 import java.time.Duration;
@@ -25,6 +28,7 @@ import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
@@ -45,6 +49,7 @@ public class BacktestJobService {
         final JobKind kind;
         final String title;
         final Instant createdAt = Instant.now();
+        final String startedBy = Actor.current();
         final JobProgress progress;
         volatile Instant startedAt;
         volatile Instant finishedAt;
@@ -64,16 +69,19 @@ public class BacktestJobService {
     private final BacktestJobRepository repo;
     private final JsonCodec json;
     private final ExecutorService jobExecutor;
+    private final ApplicationEventPublisher events;
     private final Object submitLock = new Object();
     private final Map<String, Job> jobs = new ConcurrentHashMap<>();
 
     public BacktestJobService(
             BacktestJobRepository repo,
             JsonCodec json,
-            @Qualifier(ExecutorConfig.BACKTEST_JOB_EXECUTOR) ExecutorService jobExecutor) {
+            @Qualifier(ExecutorConfig.BACKTEST_JOB_EXECUTOR) ExecutorService jobExecutor,
+            ApplicationEventPublisher events) {
         this.repo = repo;
         this.json = json;
         this.jobExecutor = jobExecutor;
+        this.events = events;
     }
 
     /**
@@ -165,6 +173,25 @@ public class BacktestJobService {
             updateRow(job);
         } finally {
             trimMemory();
+            publishFinished(job);
+        }
+    }
+
+    private void publishFinished(Job job) {
+        try {
+            Map<String, Double> metrics =
+                    job.result instanceof BacktestResultDto run && run.metrics() != null ? run.metrics() : Map.of();
+            events.publishEvent(new BacktestJobFinishedEvent(
+                    job.id,
+                    job.kind.name(),
+                    job.title,
+                    job.status.name(),
+                    Duration.between(job.startedAt, job.finishedAt).toMillis(),
+                    job.error,
+                    job.startedBy,
+                    metrics));
+        } catch (RuntimeException e) {
+            log.warn("Job {}: could not publish its end: {}", job.id, e.toString());
         }
     }
 

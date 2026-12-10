@@ -1,0 +1,72 @@
+package com.quant.finance.decision.telegram;
+
+import java.util.List;
+import java.util.Map;
+import org.telegram.telegrambots.client.okhttp.OkHttpTelegramClient;
+import org.telegram.telegrambots.meta.api.methods.AnswerCallbackQuery;
+import org.telegram.telegrambots.meta.api.methods.ParseMode;
+import org.telegram.telegrambots.meta.api.methods.commands.SetMyCommands;
+import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
+import org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageText;
+import org.telegram.telegrambots.meta.api.objects.commands.BotCommand;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardRow;
+import org.telegram.telegrambots.meta.generics.TelegramClient;
+
+/** {@link TelegramApi} over the telegrambots OkHttp client. */
+class TelegramClientApi implements TelegramApi {
+
+    private final TelegramClient client;
+
+    TelegramClientApi(String botToken) {
+        this.client = new OkHttpTelegramClient(botToken);
+    }
+
+    @Override
+    public void sendMessage(String chatId, String html, List<Button> buttons) throws Exception {
+        SendMessage.SendMessageBuilder<?, ?> message = SendMessage.builder()
+                .chatId(chatId)
+                .text(html)
+                .parseMode(ParseMode.HTML)
+                .disableWebPagePreview(true);
+        if (buttons != null && !buttons.isEmpty()) {
+            InlineKeyboardRow row = new InlineKeyboardRow();
+            for (Button button : buttons) {
+                row.add(InlineKeyboardButton.builder()
+                        .text(button.text())
+                        .callbackData(button.data())
+                        .build());
+            }
+            message.replyMarkup(InlineKeyboardMarkup.builder().keyboardRow(row).build());
+        }
+        client.execute(message.build());
+    }
+
+    @Override
+    public void editMessage(String chatId, int messageId, String html) throws Exception {
+        client.execute(EditMessageText.builder()
+                .chatId(chatId)
+                .messageId(messageId)
+                .text(html)
+                .parseMode(ParseMode.HTML)
+                .build());
+    }
+
+    @Override
+    public void answerCallback(String callbackId, String text) throws Exception {
+        client.execute(AnswerCallbackQuery.builder()
+                .callbackQueryId(callbackId)
+                .text(text)
+                .build());
+    }
+
+    @Override
+    public void setCommands(Map<String, String> commands) throws Exception {
+        client.execute(SetMyCommands.builder()
+                .commands(commands.entrySet().stream()
+                        .map(e -> new BotCommand(e.getKey(), e.getValue()))
+                        .toList())
+                .build());
+    }
+}

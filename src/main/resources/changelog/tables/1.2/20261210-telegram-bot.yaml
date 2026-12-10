@@ -1,0 +1,56 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261210-telegram-bot
+            author: Tarlan Abasov
+            comment: >
+                DecisionEngine's Telegram bot. app_user.telegram_user_id links an account to one Telegram user (set by /link with a
+                one-time code from EngineUI); the bot only obeys linked, enabled accounts. telegram_signal_watch lists the strategies
+                (optionally on one symbol) whose new signals are sent to Telegram even while auto-trading is off. Only additions.
+            changes:
+                -   addColumn:
+                        tableName: app_user
+                        columns:
+                            -   column:
+                                    name: telegram_user_id
+                                    type: BIGINT
+                                    constraints:
+                                        nullable: true
+                                        unique: true
+                                        uniqueConstraintName: uk_app_user_telegram_user_id
+                -   createTable:
+                        tableName: telegram_signal_watch
+                        columns:
+                            -   column:
+                                    name: id
+                                    type: BIGINT
+                                    autoIncrement: true
+                                    constraints:
+                                        primaryKey: true
+                                        nullable: false
+                            -   column:
+                                    name: strategy
+                                    type: VARCHAR(255)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: symbol
+                                    type: VARCHAR(16)
+                            -   column:
+                                    name: created_by
+                                    type: VARCHAR(64)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: created_at
+                                    type: TIMESTAMP
+                                    constraints:
+                                        nullable: false
+                -   createIndex:
+                        tableName: telegram_signal_watch
+                        indexName: uk_telegram_signal_watch
+                        unique: true
+                        columns:
+                            -   column:
+                                    name: strategy
+                            -   column:
+                                    name: symbol

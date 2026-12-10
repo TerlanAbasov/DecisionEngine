@@ -29,7 +29,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new AuthService(users, encoder, jwtService, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new AuthService(users, encoder, jwtService, Clock.fixed(NOW, ZoneOffset.UTC), event -> {});
         when(jwtService.issue(any(), any())).thenReturn(new JwtService.IssuedToken("jwt", NOW.plusSeconds(60)));
     }
 

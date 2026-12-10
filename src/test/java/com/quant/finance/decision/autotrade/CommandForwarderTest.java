@@ -73,7 +73,8 @@ class CommandForwarderTest {
             events.add("sent");
             return new SendResult(CommandStatus.SENT, "📊 Symbol will be bought");
         });
-        forwarder = new CommandForwarder(config, new CommandLog(repo, Clock.fixed(NOW, ZoneOffset.UTC)), sender);
+        forwarder = new CommandForwarder(
+                config, new CommandLog(repo, Clock.fixed(NOW, ZoneOffset.UTC)), sender, event -> {});
     }
 
     @Test

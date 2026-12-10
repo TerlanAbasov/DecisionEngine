@@ -9,11 +9,15 @@ import com.quant.finance.decision.autotrade.AutoTradeJob;
 import com.quant.finance.decision.autotrade.AutoTradeSettings;
 import com.quant.finance.decision.autotrade.CommandLog;
 import com.quant.finance.decision.autotrade.CommandSender;
+import com.quant.finance.decision.autotrade.ExecutionEngineException;
 import com.quant.finance.decision.autotrade.TradeCommand;
 import com.quant.finance.decision.dto.Dtos.SignalDto;
+import com.quant.finance.decision.event.Actor;
+import com.quant.finance.decision.event.Events.AutoTradeCommandEvent;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -34,6 +38,7 @@ public class AutoTradeController {
     private final AutoTradeJob job;
     private final CommandSender sender;
     private final CommandLog commands;
+    private final ApplicationEventPublisher events;
 
     @GetMapping("/status")
     public StatusDto status() {
@@ -75,7 +80,15 @@ public class AutoTradeController {
     @PostMapping("/forward")
     public Map<String, String> forward(@RequestBody SignalDto signal) {
         log.info("POST /autotrade/forward — {} {} {}", signal.signal(), signal.symbol(), signal.strategy());
-        String reply = sender.sendOrThrow(TradeCommand.of(signal, config.current()));
+        AutoTradeSettings settings = config.current();
+        String reply;
+        try {
+            reply = sender.sendOrThrow(TradeCommand.of(signal, settings));
+        } catch (ExecutionEngineException e) {
+            events.publishEvent(manualForward(signal, settings, "FAILED", e.getMessage()));
+            throw e;
+        }
+        events.publishEvent(manualForward(signal, settings, "SENT", reply));
         return Map.of(
                 "status",
                 "sent",
@@ -85,5 +98,22 @@ public class AutoTradeController {
                 signal.strategy(),
                 "response",
                 String.valueOf(reply));
+    }
+
+    /** The event for a signal forwarded by hand (here or from the Telegram bot). */
+    public static AutoTradeCommandEvent manualForward(
+            SignalDto signal, AutoTradeSettings settings, String status, String response) {
+        return new AutoTradeCommandEvent(
+                signal.strategy(),
+                signal.symbol(),
+                signal.timeframe(),
+                "LONG".equalsIgnoreCase(signal.signal()) ? "BUY" : "SELL",
+                settings.quantity(),
+                settings.orderType().name(),
+                settings.orderType() == AutoTradeSettings.OrderType.LMT ? signal.close() : null,
+                status,
+                response,
+                true,
+                Actor.current());
     }
 }

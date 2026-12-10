@@ -1,11 +1,14 @@
 package com.quant.finance.decision.autotrade;
 
 import com.quant.finance.decision.autotrade.CommandSender.SendResult;
+import com.quant.finance.decision.event.Actor;
+import com.quant.finance.decision.event.Events.AutoTradeCommandEvent;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,6 +26,7 @@ class CommandForwarder {
     private final AutoTradeConfigService config;
     private final CommandLog commands;
     private final CommandSender sender;
+    private final ApplicationEventPublisher events;
 
     Outcome forward(List<Flip> flips) {
         int sent = 0;
@@ -45,6 +49,7 @@ class CommandForwarder {
                 if (commands.record(flip, settings, CommandStatus.SKIPPED, reason)
                         .isPresent()) {
                     skipped++;
+                    publish(flip, settings, CommandStatus.SKIPPED, reason);
                 }
                 continue;
             }
@@ -56,6 +61,7 @@ class CommandForwarder {
 
             SendResult result = sender.send(TradeCommand.of(flip, settings));
             commands.finish(row.get(), result);
+            publish(flip, settings, result.status(), result.message());
             switch (result.status()) {
                 case SENT -> sent++;
                 case REJECTED -> rejected++;
@@ -63,5 +69,20 @@ class CommandForwarder {
             }
         }
         return new Outcome(sent, rejected, failed, skipped);
+    }
+
+    private void publish(Flip flip, AutoTradeSettings settings, CommandStatus status, String response) {
+        events.publishEvent(new AutoTradeCommandEvent(
+                flip.strategy(),
+                flip.symbol(),
+                flip.timeframe().name(),
+                flip.side().name(),
+                settings.quantity(),
+                settings.orderType().name(),
+                settings.orderType() == AutoTradeSettings.OrderType.LMT ? flip.close() : null,
+                status.name(),
+                response,
+                false,
+                Actor.SYSTEM));
     }
 }
