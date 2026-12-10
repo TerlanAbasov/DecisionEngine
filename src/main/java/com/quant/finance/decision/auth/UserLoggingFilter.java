@@ -22,7 +22,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class UserLoggingFilter extends OncePerRequestFilter {
 
     public static final String MDC_KEY = "user";
-    static final String ANONYMOUS = "anonymous";
+    public static final String ANONYMOUS_USER = "anonymous";
+    static final String ANONYMOUS = ANONYMOUS_USER;
     private static final Set<String> CHANGING_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
 
     @Override
