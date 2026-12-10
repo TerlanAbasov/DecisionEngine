@@ -40,7 +40,7 @@ class BacktestJobServiceTest {
         when(repo.save(any())).thenAnswer(inv -> inv.getArgument(0));
         json = new JsonCodec(new ObjectMapper());
         executor = Executors.newSingleThreadExecutor();
-        service = new BacktestJobService(repo, json, executor);
+        service = new BacktestJobService(repo, json, executor, event -> {});
     }
 
     @AfterEach

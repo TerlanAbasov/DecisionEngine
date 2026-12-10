@@ -1,11 +1,15 @@
 package com.quant.finance.decision.autotrade;
 
+import com.quant.finance.decision.event.Actor;
+import com.quant.finance.decision.event.Events.AutoTradeSettingsSavedEvent;
+import com.quant.finance.decision.event.Events.AutoTradeSwitchedEvent;
 import com.quant.finance.decision.service.StrategyService;
 import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 /**
@@ -20,6 +24,7 @@ public class AutoTradeConfigService {
     private final StrategyService strategies;
     private final CommandSender sender;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
     private volatile AutoTradeSettings cached;
 
     public AutoTradeSettings current() {
@@ -49,6 +54,14 @@ public class AutoTradeConfigService {
                 describe(updated.strategyNames()),
                 describe(updated.symbols()),
                 updated.maxCommandsPerRun());
+        events.publishEvent(new AutoTradeSettingsSavedEvent(
+                updated.quantity(),
+                updated.orderType().name(),
+                updated.tif().name(),
+                updated.strategyNames().size(),
+                updated.symbols().size(),
+                updated.maxCommandsPerRun(),
+                Actor.current()));
         return updated;
     }
 
@@ -63,6 +76,7 @@ public class AutoTradeConfigService {
         log.info(
                 "Auto-trading switched ON: commands go to ExecutionEngine for bars completing after {}",
                 on.enabledSince());
+        events.publishEvent(new AutoTradeSwitchedEvent(true, Actor.current()));
         return on;
     }
 
@@ -77,6 +91,7 @@ public class AutoTradeConfigService {
         AutoTradeSettings off = settings.switchedOn(false, clock.instant());
         save(off);
         log.info("Auto-trading switched OFF");
+        events.publishEvent(new AutoTradeSwitchedEvent(false, Actor.current()));
         return off;
     }
 

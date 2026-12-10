@@ -46,7 +46,7 @@ class AutoTradeControllerTest {
         JsonMapper bootLike = JsonMapper.builderWithJackson2Defaults()
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .build();
-        mvc = MockMvcBuilders.standaloneSetup(new AutoTradeController(config, job, sender, commands))
+        mvc = MockMvcBuilders.standaloneSetup(new AutoTradeController(config, job, sender, commands, event -> {}))
                 // the app's mapper: Jackson 2 defaults (spring.jackson.use-jackson2-defaults) and ISO-8601 dates
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(bootLike))
                 .setControllerAdvice(new GlobalExceptionHandler())

@@ -17,6 +17,7 @@ public class ApplicationProperties {
     private final ExecutionEngine executionEngine = new ExecutionEngine();
     private final Autotrade autotrade = new Autotrade();
     private final Security security = new Security();
+    private final Telegram telegram = new Telegram();
     private double defaultHistoryYears = 6.5;
     private String corsAllowedOrigins = "http://localhost:5173";
 
@@ -73,5 +74,21 @@ public class ApplicationProperties {
             private String username = "admin";
             private String password = "";
         }
+    }
+
+    @Setter
+    @Getter
+    public static class Telegram {
+        /** Off: no bot is started and nothing is sent. */
+        private boolean enabled;
+
+        private String botToken = "";
+        /** Without the @; used in link instructions and to accept /command@ThisBot in group chats. */
+        private String botUsername = "";
+        /** The chat notifications go to (a group's id is negative). */
+        private String notifyChatId = "";
+
+        private String dailySummaryCron = "0 30 16 * * MON-FRI";
+        private String dailySummaryZone = "America/New_York";
     }
 }

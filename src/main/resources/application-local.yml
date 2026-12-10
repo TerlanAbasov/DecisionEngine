@@ -50,3 +50,10 @@ application:
     bootstrap-admin:                    # created at startup only while app_user is empty
       username: admin
       password: 'admin123'
+  telegram:                             # DecisionEngine's own bot (not ExecutionEngine's): notifications + commands
+    enabled: false
+    bot-token: ''
+    bot-username: ''                    # without @, used in the link instructions and to accept /cmd@ThisBot in groups
+    notify-chat-id: ''              # where notifications go: a private group with both bots, or your own chat
+    daily-summary-cron: '0 30 16 * * MON-FRI'   # after the US close...
+    daily-summary-zone: America/New_York        # ...in this time zone

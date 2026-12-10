@@ -37,7 +37,7 @@ class AutoTradeConfigServiceTest {
         when(strategies.isStrategy(any()))
                 .thenAnswer(i -> List.of("rsi", "macd").contains(i.<String>getArgument(0)));
         sender = mock(CommandSender.class);
-        service = new AutoTradeConfigService(repo, strategies, sender, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new AutoTradeConfigService(repo, strategies, sender, Clock.fixed(NOW, ZoneOffset.UTC), event -> {});
     }
 
     private static AutoTradeSettings form(double quantity, List<String> names) {
@@ -68,7 +68,11 @@ class AutoTradeConfigServiceTest {
     void enablingTwiceKeepsTheOriginalTime() {
         service.enable();
         AutoTradeConfigService later = new AutoTradeConfigService(
-                repo, mock(StrategyService.class), sender, Clock.fixed(NOW.plusSeconds(3600), ZoneOffset.UTC));
+                repo,
+                mock(StrategyService.class),
+                sender,
+                Clock.fixed(NOW.plusSeconds(3600), ZoneOffset.UTC),
+                event -> {});
         assertEquals(NOW, later.enable().enabledSince(), "read back from the row, not restamped");
     }
 
@@ -121,8 +125,8 @@ class AutoTradeConfigServiceTest {
     void savedSettingsAreReadBackFromTheRowOnStartup() {
         service.enable();
         service.update(form(4, List.of("macd")));
-        AutoTradeConfigService restarted =
-                new AutoTradeConfigService(repo, mock(StrategyService.class), sender, Clock.fixed(NOW, ZoneOffset.UTC));
+        AutoTradeConfigService restarted = new AutoTradeConfigService(
+                repo, mock(StrategyService.class), sender, Clock.fixed(NOW, ZoneOffset.UTC), event -> {});
 
         AutoTradeSettings settings = restarted.current();
         assertTrue(settings.enabled());

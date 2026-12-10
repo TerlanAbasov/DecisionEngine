@@ -11,7 +11,7 @@ public final class AuthDtos {
 
     public record LoginResponse(String token, String username, Role role, Instant expiresAt) {}
 
-    public record MeDto(String username, Role role) {}
+    public record MeDto(String username, Role role, boolean telegramLinked) {}
 
     public record ChangePasswordRequest(String currentPassword, String newPassword) {}
 
@@ -19,10 +19,24 @@ public final class AuthDtos {
 
     public record ResetPasswordRequest(String password) {}
 
-    public record UserDto(String username, Role role, boolean enabled, Instant createdAt, Instant lastLoginAt) {
+    public record UserDto(
+            String username,
+            Role role,
+            boolean enabled,
+            Instant createdAt,
+            Instant lastLoginAt,
+            boolean telegramLinked) {
         static UserDto of(AppUserEntity user) {
             return new UserDto(
-                    user.getUsername(), user.getRole(), user.isEnabled(), user.getCreatedAt(), user.getLastLoginAt());
+                    user.getUsername(),
+                    user.getRole(),
+                    user.isEnabled(),
+                    user.getCreatedAt(),
+                    user.getLastLoginAt(),
+                    user.getTelegramUserId() != null);
         }
     }
+
+    /** A one-time code to send the bot as /link CODE; {@code botUsername} is the bot to send it to (may be blank). */
+    public record TelegramLinkCodeDto(String code, Instant expiresAt, String botUsername) {}
 }

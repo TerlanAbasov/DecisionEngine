@@ -40,4 +40,8 @@ public class AppUserEntity {
     private Instant createdAt;
 
     private Instant lastLoginAt;
+
+    /** The Telegram user this account is linked to (via /link); null when not linked. */
+    @Column(name = "telegram_user_id", unique = true)
+    private Long telegramUserId;
 }
