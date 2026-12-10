@@ -77,4 +77,32 @@ class JwtServiceTest {
         SecretKey key = config.jwtSigningKey(properties(SECRET));
         assertThat(key.getAlgorithm()).isEqualTo("HmacSHA256");
     }
+
+    @Test
+    void serviceTokenNamesTheActingUserAndIsRefusedByThisApi() {
+        String token = service(SECRET, Clock.systemUTC()).issueServiceToken("alice");
+
+        // ExecutionEngine reads it with the same key; this app's own decoder refuses it
+        JwtDecoder plain = org.springframework.security.oauth2.jwt.NimbusJwtDecoder
+                .withSecretKey(config.jwtSigningKey(properties(SECRET)))
+                .build();
+        Jwt jwt = plain.decode(token);
+        assertThat(jwt.getSubject()).isEqualTo(JwtService.SERVICE_SUBJECT);
+        assertThat(jwt.getClaimAsString(JwtService.ROLE_CLAIM)).isEqualTo(JwtService.SERVICE_ROLE);
+        assertThat(jwt.getClaimAsString(JwtService.ACTING_USER_CLAIM)).isEqualTo("alice");
+        assertThat(jwt.getExpiresAt()).isBefore(Instant.now().plusSeconds(3 * 60));
+
+        assertThatThrownBy(() -> decoder(SECRET).decode(token)).isInstanceOf(JwtException.class);
+    }
+
+    @Test
+    void serviceTokenWithoutUserHasNoActClaim() {
+        String token = service(SECRET, Clock.systemUTC()).issueServiceToken(null);
+
+        Jwt jwt = org.springframework.security.oauth2.jwt.NimbusJwtDecoder
+                .withSecretKey(config.jwtSigningKey(properties(SECRET)))
+                .build()
+                .decode(token);
+        assertThat(jwt.hasClaim(JwtService.ACTING_USER_CLAIM)).isFalse();
+    }
 }
