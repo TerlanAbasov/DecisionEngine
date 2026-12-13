@@ -83,8 +83,8 @@ class JwtServiceTest {
         String token = service(SECRET, Clock.systemUTC()).issueServiceToken("alice");
 
         // ExecutionEngine reads it with the same key; this app's own decoder refuses it
-        JwtDecoder plain = org.springframework.security.oauth2.jwt.NimbusJwtDecoder
-                .withSecretKey(config.jwtSigningKey(properties(SECRET)))
+        JwtDecoder plain = org.springframework.security.oauth2.jwt.NimbusJwtDecoder.withSecretKey(
+                        config.jwtSigningKey(properties(SECRET)))
                 .build();
         Jwt jwt = plain.decode(token);
         assertThat(jwt.getSubject()).isEqualTo(JwtService.SERVICE_SUBJECT);
@@ -99,8 +99,8 @@ class JwtServiceTest {
     void serviceTokenWithoutUserHasNoActClaim() {
         String token = service(SECRET, Clock.systemUTC()).issueServiceToken(null);
 
-        Jwt jwt = org.springframework.security.oauth2.jwt.NimbusJwtDecoder
-                .withSecretKey(config.jwtSigningKey(properties(SECRET)))
+        Jwt jwt = org.springframework.security.oauth2.jwt.NimbusJwtDecoder.withSecretKey(
+                        config.jwtSigningKey(properties(SECRET)))
                 .build()
                 .decode(token);
         assertThat(jwt.hasClaim(JwtService.ACTING_USER_CLAIM)).isFalse();

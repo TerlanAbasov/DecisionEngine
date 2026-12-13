@@ -1,20 +1,20 @@
 package com.quant.finance.decision.autotrade;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.quant.finance.decision.auth.JwtService;
 import com.quant.finance.decision.auth.UserLoggingFilter;
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import feign.FeignException;
 import feign.Logger;
 import feign.Request;
 import feign.RequestInterceptor;
+import feign.codec.ErrorDecoder;
+import feign.error.AnnotationErrorDecoder;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.MDC;
-import feign.codec.ErrorDecoder;
-import feign.error.AnnotationErrorDecoder;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
@@ -83,13 +83,14 @@ public interface ExecutionEngineClient {
     Request.Options STATUS_TIMEOUTS = new Request.Options(3, TimeUnit.SECONDS, 5, TimeUnit.SECONDS, true);
 
     /** ExecutionEngine's error, readable: its HTTP status and the {"message"} it answered with. */
-    static String describe(FeignException e) {
-        String body = e.contentUTF8();
-        Matcher message = Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(body == null ? "" : body);
-        String reason = message.find() ? message.group(1) : e.getMessage();
-        return e.status() <= 0
+    static String describe(FeignException exception) {
+        String body = exception.contentUTF8();
+        Matcher message = Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+                .matcher(body == null ? "" : body);
+        String reason = message.find() ? message.group(1) : exception.getMessage();
+        return exception.status() <= 0
                 ? "ExecutionEngine unreachable: " + reason
-                : "ExecutionEngine answered " + e.status() + ": " + reason;
+                : "ExecutionEngine answered " + exception.status() + ": " + reason;
     }
 
     class FeignConfiguration {
