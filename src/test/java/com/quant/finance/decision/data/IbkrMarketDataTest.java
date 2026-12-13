@@ -33,12 +33,13 @@ class IbkrMarketDataTest {
         properties = new ApplicationProperties();
         properties.getAlpaca().setTimeframe("1Min");
         data = new IbkrMarketData(api, properties);
-        when(api.bars(anyString(), anyString(), anyString(), anyString(), any())).thenAnswer(inv -> {
-            String from = inv.getArgument(2);
-            windows.add(new String[] {from, inv.getArgument(3)});
-            // one bar at the window's start, and the same bar again from the next window's edge
-            return new MarketBars("AAPL", "1Min", "ib", List.of(new MarketBar(from, 1, 2, 0.5, 1.5, 10)));
-        });
+        when(api.bars(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenAnswer(inv -> {
+                    String from = inv.getArgument(2);
+                    windows.add(new String[] {from, inv.getArgument(3)});
+                    // one bar at the window's start, and the same bar again from the next window's edge
+                    return new MarketBars("AAPL", "1Min", "ib", List.of(new MarketBar(from, 1, 2, 0.5, 1.5, 10)));
+                });
     }
 
     @Test

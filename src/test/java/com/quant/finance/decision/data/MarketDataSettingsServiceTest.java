@@ -97,9 +97,11 @@ class MarketDataSettingsServiceTest {
 
     @Test
     void ibkrStatusReportsAnUnreachableExecutionEngine() {
-        Request request = Request.create(Request.HttpMethod.GET, "http://ee", Map.of(), null, StandardCharsets.UTF_8, null);
+        Request request =
+                Request.create(Request.HttpMethod.GET, "http://ee", Map.of(), null, StandardCharsets.UTF_8, null);
         when(executionEngine.engineStatus(any()))
-                .thenThrow(new RetryableException(-1, "Connection refused", Request.HttpMethod.GET, (Long) null, request));
+                .thenThrow(
+                        new RetryableException(-1, "Connection refused", Request.HttpMethod.GET, (Long) null, request));
 
         IbkrStatus status = service.ibkrStatus();
 
@@ -109,9 +111,16 @@ class MarketDataSettingsServiceTest {
 
     @Test
     void ibkrStatusReportsAnEngineError() {
-        Request request = Request.create(Request.HttpMethod.GET, "http://ee", Map.of(), null, StandardCharsets.UTF_8, null);
-        when(executionEngine.engineStatus(any())).thenThrow(FeignException.errorStatus("engineStatus",
-                feign.Response.builder().request(request).status(401).body("{\"message\":\"bad token\"}", StandardCharsets.UTF_8).build()));
+        Request request =
+                Request.create(Request.HttpMethod.GET, "http://ee", Map.of(), null, StandardCharsets.UTF_8, null);
+        when(executionEngine.engineStatus(any()))
+                .thenThrow(FeignException.errorStatus(
+                        "engineStatus",
+                        feign.Response.builder()
+                                .request(request)
+                                .status(401)
+                                .body("{\"message\":\"bad token\"}", StandardCharsets.UTF_8)
+                                .build()));
 
         assertThat(service.ibkrStatus().message()).isEqualTo("ExecutionEngine answered 401: bad token");
     }

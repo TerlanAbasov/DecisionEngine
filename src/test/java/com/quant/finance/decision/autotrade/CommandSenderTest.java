@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 
 class CommandSenderTest {
 
-    private static final TradeCommand BUY = new TradeCommand(TradeCommand.Side.BUY, "AAPL", "trend",
-            TradeCommand.Side.BUY, 1, null, null, null, null, null, null, null);
+    private static final TradeCommand BUY = new TradeCommand(
+            TradeCommand.Side.BUY, "AAPL", "trend", TradeCommand.Side.BUY, 1, null, null, null, null, null, null, null);
 
     private ExecutionEngineClient api;
     private CommandSender sender;
@@ -28,7 +28,8 @@ class CommandSenderTest {
 
     @Test
     void acceptedJsonIsSentWithTheTraceId() {
-        when(api.command(any())).thenReturn("{\"status\":\"ACCEPTED\",\"message\":\"📊 Symbol will be bought\",\"traceId\":\"abc\"}");
+        when(api.command(any()))
+                .thenReturn("{\"status\":\"ACCEPTED\",\"message\":\"📊 Symbol will be bought\",\"traceId\":\"abc\"}");
 
         CommandSender.SendResult result = sender.send(BUY);
 
@@ -38,8 +39,9 @@ class CommandSenderTest {
 
     @Test
     void unprocessableIsRejectedWithTheEnginesReason() {
-        when(api.command(any())).thenThrow(httpError(422,
-                "{\"status\":\"REJECTED\",\"message\":\"❌ Strategy 'x' not found\",\"traceId\":\"t1\"}"));
+        when(api.command(any()))
+                .thenThrow(httpError(
+                        422, "{\"status\":\"REJECTED\",\"message\":\"❌ Strategy 'x' not found\",\"traceId\":\"t1\"}"));
 
         CommandSender.SendResult result = sender.send(BUY);
 
@@ -80,10 +82,20 @@ class CommandSenderTest {
     }
 
     private static FeignException httpError(int status, String body) {
-        Request request = Request.create(Request.HttpMethod.POST, "http://ee/api/v1/trades/command", Map.of(),
-                null, StandardCharsets.UTF_8, null);
-        return FeignException.errorStatus("command",
-                feign.Response.builder().status(status).request(request).headers(Map.of())
-                        .body(body, StandardCharsets.UTF_8).build());
+        Request request = Request.create(
+                Request.HttpMethod.POST,
+                "http://ee/api/v1/trades/command",
+                Map.of(),
+                null,
+                StandardCharsets.UTF_8,
+                null);
+        return FeignException.errorStatus(
+                "command",
+                feign.Response.builder()
+                        .status(status)
+                        .request(request)
+                        .headers(Map.of())
+                        .body(body, StandardCharsets.UTF_8)
+                        .build());
     }
 }

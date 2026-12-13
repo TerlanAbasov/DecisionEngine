@@ -27,7 +27,10 @@ public class IbkrLiveData implements LiveDataSource {
         MarketBars response;
         try {
             response = executionEngine.liveBars(
-                    symbol, base.alpacaTimeframe, Math.max(1, lookbackDays), ExecutionEngineClient.MARKET_DATA_TIMEOUTS);
+                    symbol,
+                    base.alpacaTimeframe,
+                    Math.max(1, lookbackDays),
+                    ExecutionEngineClient.MARKET_DATA_TIMEOUTS);
         } catch (FeignException e) {
             throw new IllegalStateException(
                     "IBKR live bars for " + symbol + " failed: " + ExecutionEngineClient.describe(e), e);
