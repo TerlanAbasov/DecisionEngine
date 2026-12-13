@@ -31,7 +31,8 @@ public final class AlpacaFeign {
     public static boolean isDataUrl(String url) {
         try {
             String host = URI.create(url == null ? "" : url.trim()).getHost();
-            return host != null && (host.equalsIgnoreCase(DATA_HOST) || LOCAL_HOSTS.contains(host.toLowerCase(Locale.ROOT)));
+            return host != null
+                    && (host.equalsIgnoreCase(DATA_HOST) || LOCAL_HOSTS.contains(host.toLowerCase(Locale.ROOT)));
         } catch (IllegalArgumentException e) {
             return false;
         }
