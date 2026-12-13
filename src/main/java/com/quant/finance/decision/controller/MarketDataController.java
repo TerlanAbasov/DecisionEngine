@@ -1,8 +1,13 @@
 package com.quant.finance.decision.controller;
 
+import com.quant.finance.decision.data.IbkrStatus;
+import com.quant.finance.decision.data.MarketDataChannel;
 import com.quant.finance.decision.data.MarketDataService;
+import com.quant.finance.decision.data.MarketDataSettings;
+import com.quant.finance.decision.data.MarketDataSettingsService;
 import com.quant.finance.decision.dto.Dtos.PriceSeriesDto;
 import com.quant.finance.decision.dto.Dtos.SymbolCoverageDto;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,6 +18,8 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -23,9 +30,49 @@ import org.springframework.web.bind.annotation.RestController;
 public class MarketDataController {
 
     private final MarketDataService service;
+    private final MarketDataSettingsService settings;
 
-    public MarketDataController(MarketDataService service) {
+    public MarketDataController(MarketDataService service, MarketDataSettingsService settings) {
         this.service = service;
+        this.settings = settings;
+    }
+
+    /** The channel backtests and live trading read, and whether IBKR (through ExecutionEngine) is available. */
+    @GetMapping("/settings")
+    public MarketDataSettingsDto settings() {
+        return MarketDataSettingsDto.of(settings.current(), settings.ibkrStatus());
+    }
+
+    /** Switches channels (ADMIN only); applies from the next read. */
+    @PutMapping("/settings")
+    public MarketDataSettingsDto updateSettings(@RequestBody MarketDataSettingsRequest request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Body {backtestChannel, liveChannel} is required");
+        }
+        MarketDataSettings saved = settings.update(
+                MarketDataChannel.from(request.backtestChannel()), MarketDataChannel.from(request.liveChannel()));
+        return MarketDataSettingsDto.of(saved, settings.ibkrStatus());
+    }
+
+    public record MarketDataSettingsRequest(String backtestChannel, String liveChannel) {}
+
+    public record MarketDataSettingsDto(
+            MarketDataChannel backtestChannel,
+            MarketDataChannel liveChannel,
+            Instant updatedAt,
+            String updatedBy,
+            List<MarketDataChannel> channels,
+            IbkrStatus ibkr) {
+
+        static MarketDataSettingsDto of(MarketDataSettings settings, IbkrStatus ibkr) {
+            return new MarketDataSettingsDto(
+                    settings.backtestChannel(),
+                    settings.liveChannel(),
+                    settings.updatedAt(),
+                    settings.updatedBy(),
+                    List.of(MarketDataChannel.values()),
+                    ibkr);
+        }
     }
 
     @GetMapping("/source")

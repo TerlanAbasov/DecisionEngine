@@ -21,17 +21,20 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Loads bars from the DB cache, fetching from the active client on a miss. */
+/**
+ * Loads bars from the DB cache, fetching on a miss from the backtest channel chosen in the market-data settings. Each
+ * channel's bars are cached apart (price_bar.source), so switching channels neither mixes nor discards them.
+ */
 @Service
 @Slf4j
 @RequiredArgsConstructor
 public class MarketDataService {
 
     private final PriceBarRepository repo;
-    private final MarketDataClient client;
+    private final MarketDataSettingsService channels;
     private final ApplicationProperties properties;
 
-    private boolean timeframeMatches(PriceBarEntity newest) {
+    private static boolean timeframeMatches(MarketDataClient client, PriceBarEntity newest) {
         String want = client.configuredTimeframe();
         return newest != null
                 && newest.getTimeframe() != null
@@ -46,7 +49,7 @@ public class MarketDataService {
     public List<SymbolCoverageDto> coverage() {
         Instant cutoff =
                 Instant.now().minus(Duration.ofDays(properties.getData().getFreshDays()));
-        return repo.findSymbolCoverage().stream()
+        return repo.findSymbolCoverage(channels.backtestClient().source()).stream()
                 .map(r -> new SymbolCoverageDto(
                         r.getSymbol(),
                         r.getFirstBar(),
@@ -59,13 +62,18 @@ public class MarketDataService {
 
     @Transactional
     public void ensureSymbol(String symbol) {
-        PriceBarEntity newest = repo.findTopBySymbolOrderByBarTimeDesc(symbol).orElse(null);
+        ensureSymbol(channels.backtestClient(), symbol);
+    }
+
+    private void ensureSymbol(MarketDataClient client, String symbol) {
+        String source = client.source();
+        PriceBarEntity newest = repo.findTopBySymbolAndSourceOrderByBarTimeDesc(symbol, source).orElse(null);
         if (newest == null) {
-            log.info("MarketData: {} not cached — fetching full history @ {}", symbol, client.configuredTimeframe());
+            log.info("MarketData: {} not cached from {} — fetching full history @ {}", symbol, source, client.configuredTimeframe());
             List<PriceBarEntity> bars = client.fetchHistory(symbol);
             repo.saveAll(bars);
             log.info("MarketData: {} cached {} bars", symbol, bars.size());
-        } else if (!timeframeMatches(newest)) {
+        } else if (!timeframeMatches(client, newest)) {
             // cached bars were fetched at a different interval (e.g. 1Day) than the one
             // now configured (e.g. 1Min) — wipe and refetch so the app stops serving stale bars
             log.info(
@@ -73,14 +81,14 @@ public class MarketDataService {
                     symbol,
                     newest.getTimeframe(),
                     client.configuredTimeframe());
-            repo.deleteBySymbol(symbol);
+            repo.deleteBySymbolAndSource(symbol, source);
             List<PriceBarEntity> bars = client.fetchHistory(symbol);
             repo.saveAll(bars);
-            log.info("MarketData: {} recached {} bars @ {}", symbol, bars.size(), client.configuredTimeframe());
+            log.info("MarketData: {} recached {} bars @ {} from {}", symbol, bars.size(), client.configuredTimeframe(), source);
         }
     }
 
-    /** Permanently drops a symbol's cached bars — no re-fetch. Re-adding it later starts from scratch. */
+    /** Permanently drops a symbol's cached bars of every channel — no re-fetch. Re-adding it later starts from scratch. */
     @Transactional
     public int purge(String symbol) {
         int deletedCount = repo.deleteBySymbol(symbol);
@@ -90,8 +98,9 @@ public class MarketDataService {
 
     @Transactional
     public int refresh(String symbol) {
-        log.info("MarketData: refreshing {} (full re-fetch @ {})", symbol, client.configuredTimeframe());
-        repo.deleteBySymbol(symbol);
+        MarketDataClient client = channels.backtestClient();
+        log.info("MarketData: refreshing {} (full re-fetch @ {} from {})", symbol, client.configuredTimeframe(), client.source());
+        repo.deleteBySymbolAndSource(symbol, client.source());
         List<PriceBarEntity> bars = client.fetchHistory(symbol);
         repo.saveAll(bars);
         log.info("MarketData: refreshed {} — {} bars", symbol, bars.size());
@@ -100,21 +109,22 @@ public class MarketDataService {
 
     @Transactional
     public BarSeries getBars(String symbol, LocalDate start, LocalDate end) {
-        ensureSymbol(symbol);
+        MarketDataClient client = channels.backtestClient(); // one channel for the whole read, even if switched meanwhile
+        ensureSymbol(client, symbol);
         List<BarRow> rows;
         if (start != null && end != null) {
             Instant from = start.atStartOfDay(ZoneOffset.UTC).toInstant();
             Instant to =
                     end.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().minusNanos(1);
-            rows = repo.findBarsBySymbolBetween(symbol, from, to);
+            rows = repo.findBarsBySymbolBetween(symbol, client.source(), from, to);
         } else {
-            rows = repo.findBarsBySymbol(symbol);
+            rows = repo.findBarsBySymbol(symbol, client.source());
         }
         return toBarSeries(symbol, rows);
     }
 
     public String activeSource() {
-        return client.source();
+        return channels.backtestClient().source();
     }
 
     /**

@@ -18,18 +18,20 @@ public interface PriceBarRepository extends JpaRepository<PriceBarEntity, Long> 
      */
     @Query(
             "select new com.quant.finance.decision.repository.BarRow(b.barTime, b.open, b.high, b.low, b.close, b.volume) "
-                    + "from PriceBarEntity b where b.symbol = :symbol order by b.barTime")
-    List<BarRow> findBarsBySymbol(@Param("symbol") String symbol);
+                    + "from PriceBarEntity b where b.symbol = :symbol and b.source = :source order by b.barTime")
+    List<BarRow> findBarsBySymbol(@Param("symbol") String symbol, @Param("source") String source);
 
     @Query(
             "select new com.quant.finance.decision.repository.BarRow(b.barTime, b.open, b.high, b.low, b.close, b.volume) "
-                    + "from PriceBarEntity b where b.symbol = :symbol and b.barTime between :from and :to order by b.barTime")
+                    + "from PriceBarEntity b where b.symbol = :symbol and b.source = :source "
+                    + "and b.barTime between :from and :to order by b.barTime")
     List<BarRow> findBarsBySymbolBetween(
-            @Param("symbol") String symbol, @Param("from") Instant from, @Param("to") Instant to);
+            @Param("symbol") String symbol,
+            @Param("source") String source,
+            @Param("from") Instant from,
+            @Param("to") Instant to);
 
-    Optional<PriceBarEntity> findTopBySymbolOrderByBarTimeDesc(String symbol);
-
-    boolean existsBySymbol(String symbol);
+    Optional<PriceBarEntity> findTopBySymbolAndSourceOrderByBarTimeDesc(String symbol, String source);
 
     /**
      * Bulk delete, not the derived kind: Hibernate flushes inserts before deletes, so a derived {@code deleteBySymbol} followed by {@code saveAll} of fresh bars
@@ -39,12 +41,17 @@ public interface PriceBarRepository extends JpaRepository<PriceBarEntity, Long> 
     @Query("delete from PriceBarEntity b where b.symbol = :symbol")
     int deleteBySymbol(@Param("symbol") String symbol);
 
+    /** One channel's bars of a symbol; bulk, for the same reason as {@link #deleteBySymbol(String)}. */
+    @Modifying
+    @Query("delete from PriceBarEntity b where b.symbol = :symbol and b.source = :source")
+    int deleteBySymbolAndSource(@Param("symbol") String symbol, @Param("source") String source);
+
     /** Drop every cached bar not fetched at the given timeframe (legacy nulls included). */
     @Modifying
     @Query("delete from PriceBarEntity b where b.timeframe is null or upper(b.timeframe) <> upper(:timeframe)")
     int deleteByTimeframeNot(@Param("timeframe") String timeframe);
 
-    /** Per-symbol cache coverage: first/last cached bar, bar count and timeframe, one row per symbol. */
+    /** One channel's per-symbol cache coverage: first/last cached bar, bar count and timeframe, one row per symbol. */
     @Query("""
             select b.symbol       as symbol,
                    min(b.barTime) as firstBar,
@@ -52,12 +59,13 @@ public interface PriceBarRepository extends JpaRepository<PriceBarEntity, Long> 
                    count(b)       as bars,
                    max(b.timeframe) as timeframe
             from PriceBarEntity b
+            where b.source = :source
             group by b.symbol
             order by b.symbol
             """)
-    List<SymbolCoverageRow> findSymbolCoverage();
+    List<SymbolCoverageRow> findSymbolCoverage(@Param("source") String source);
 
-    /** Projection for {@link #findSymbolCoverage()}. */
+    /** Projection for {@link #findSymbolCoverage(String)}. */
     interface SymbolCoverageRow {
         String getSymbol();
 

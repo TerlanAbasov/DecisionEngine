@@ -49,6 +49,8 @@ public class ApplicationProperties {
     @Getter
     public static class ExecutionEngine {
         private String url;
+        /** Days of 1Min IBKR history asked for per call; must not exceed ExecutionEngine's market-data.max-intraday-days-per-call. */
+        private int intradayDaysPerCall = 10;
     }
 
     @Setter

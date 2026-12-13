@@ -18,8 +18,8 @@ import lombok.Setter;
         name = "price_bar",
         uniqueConstraints =
                 @UniqueConstraint(
-                        name = "uk_symbol_date",
-                        columnNames = {"symbol", "bar_time"}),
+                        name = "uk_price_bar_symbol_source_time",
+                        columnNames = {"symbol", "source", "bar_time"}),
         indexes = @Index(name = "ix_price_symbol", columnList = "symbol"))
 @Getter
 @Setter
