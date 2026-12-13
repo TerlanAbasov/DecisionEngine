@@ -97,7 +97,6 @@ public interface ExecutionEngineClient {
         Logger.Level feignLoggerLevel() {
             return Logger.Level.BASIC;
         }
-
         /**
          * Every call carries a fresh service token (same secret as user logins). When a user triggered the call, the
          * token names them, so ExecutionEngine's logs and orders show decision-engine/&lt;user&gt;.
