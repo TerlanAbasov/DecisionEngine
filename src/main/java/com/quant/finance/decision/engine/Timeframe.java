@@ -38,7 +38,11 @@ public enum Timeframe {
         if (text == null || text.isBlank()) {
             return NATIVE;
         }
-        String key = text.trim().toUpperCase(Locale.ROOT).replace(" ", "").replace("-", "").replace("_", "");
+        String key = text.trim()
+                .toUpperCase(Locale.ROOT)
+                .replace(" ", "")
+                .replace("-", "")
+                .replace("_", "");
         return switch (key) {
             case "", "NATIVE", "RAW", "ASIS" -> NATIVE;
             case "M5", "5M", "5MIN", "5MINUTE" -> M5;
