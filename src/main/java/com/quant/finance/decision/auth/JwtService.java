@@ -24,6 +24,7 @@ public class JwtService {
     public static final String SERVICE_SUBJECT = "decision-engine";
     /** On a service token: the user whose action caused the call, shown in ExecutionEngine's logs. */
     public static final String ACTING_USER_CLAIM = "act";
+
     private static final Duration SERVICE_TOKEN_TTL = Duration.ofMinutes(2);
 
     private final JwtEncoder encoder;

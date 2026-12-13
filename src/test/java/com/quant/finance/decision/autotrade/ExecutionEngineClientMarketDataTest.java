@@ -48,16 +48,26 @@ class ExecutionEngineClientMarketDataTest {
                 {"symbol":"AAPL","timeframe":"1Min","source":"ib",
                  "bars":[{"time":"2026-12-07T14:59:00Z","open":1,"high":2,"low":0.5,"close":1.5,"volume":100}]}""");
 
-        ExecutionEngineClient.MarketBars bars = api.bars("AAPL", "1Min", "2026-12-07T00:00:00Z", "2026-12-08T00:00:00Z",
+        ExecutionEngineClient.MarketBars bars = api.bars(
+                "AAPL",
+                "1Min",
+                "2026-12-07T00:00:00Z",
+                "2026-12-08T00:00:00Z",
                 ExecutionEngineClient.MARKET_DATA_TIMEOUTS);
 
         Request request = sent.get(0);
         assertThat(request.httpMethod()).isEqualTo(Request.HttpMethod.GET);
-        assertThat(request.url()).startsWith("http://ee/api/v1/market-data/bars?")
-                .contains("symbol=AAPL", "timeframe=1Min", "from=2026-12-07T00%3A00%3A00Z", "to=2026-12-08T00%3A00%3A00Z");
+        assertThat(request.url())
+                .startsWith("http://ee/api/v1/market-data/bars?")
+                .contains(
+                        "symbol=AAPL",
+                        "timeframe=1Min",
+                        "from=2026-12-07T00%3A00%3A00Z",
+                        "to=2026-12-08T00%3A00%3A00Z");
         assertThat(request.body()).isNull();
         assertThat(options.get(0).readTimeoutMillis()).isEqualTo(600_000);
-        assertThat(bars.bars()).singleElement().satisfies(bar -> assertThat(bar.close()).isEqualTo(1.5));
+        assertThat(bars.bars()).singleElement().satisfies(bar -> assertThat(bar.close())
+                .isEqualTo(1.5));
     }
 
     @Test
@@ -66,7 +76,8 @@ class ExecutionEngineClientMarketDataTest {
         client(200, "{\"source\":\"ib\",\"prices\":{\"AAPL\":201.5}}")
                 .prices("AAPL,MSFT", ExecutionEngineClient.MARKET_DATA_TIMEOUTS);
 
-        assertThat(sent.get(0).url()).isEqualTo("http://ee/api/v1/market-data/live-bars?symbol=MSFT&timeframe=1Day&lookbackDays=30");
+        assertThat(sent.get(0).url())
+                .isEqualTo("http://ee/api/v1/market-data/live-bars?symbol=MSFT&timeframe=1Day&lookbackDays=30");
         assertThat(sent.get(1).url()).isEqualTo("http://ee/api/v1/market-data/prices?symbols=AAPL%2CMSFT");
     }
 

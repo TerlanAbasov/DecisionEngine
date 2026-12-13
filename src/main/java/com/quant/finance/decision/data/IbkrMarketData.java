@@ -58,24 +58,43 @@ public class IbkrMarketData implements MarketDataClient {
 
     private List<PriceBarEntity> fetch(String symbol, Instant start, Instant end) {
         String timeframe = configuredTimeframe();
-        Duration window = switch (timeframe) {
-            case "1Min" -> Duration.ofDays(Math.max(1, properties.getExecutionEngine().getIntradayDaysPerCall()));
-            case "1Day" -> Duration.between(start, end);
-            default -> throw new IllegalStateException(
-                    "IBKR data offers 1Min and 1Day bars, not '" + timeframe + "' (application.alpaca.timeframe)");
-        };
+        Duration window =
+                switch (timeframe) {
+                    case "1Min" ->
+                        Duration.ofDays(
+                                Math.max(1, properties.getExecutionEngine().getIntradayDaysPerCall()));
+                    case "1Day" -> Duration.between(start, end);
+                    default ->
+                        throw new IllegalStateException("IBKR data offers 1Min and 1Day bars, not '" + timeframe
+                                + "' (application.alpaca.timeframe)");
+                };
         // keyed by bar time: windows meet at their edges, and price_bar is unique per (symbol, source, bar_time)
         Map<Instant, PriceBarEntity> byTime = new LinkedHashMap<>();
         for (Instant from = start; from.isBefore(end); from = from.plus(window)) {
             Instant to = from.plus(window).isBefore(end) ? from.plus(window) : end;
             for (MarketBar bar : call(symbol, timeframe, from, to).bars()) {
                 Instant time = Instant.parse(bar.time());
-                byTime.put(time, new PriceBarEntity(
-                        symbol, time, bar.open(), bar.high(), bar.low(), bar.close(), bar.volume(), SOURCE, timeframe));
+                byTime.put(
+                        time,
+                        new PriceBarEntity(
+                                symbol,
+                                time,
+                                bar.open(),
+                                bar.high(),
+                                bar.low(),
+                                bar.close(),
+                                bar.volume(),
+                                SOURCE,
+                                timeframe));
             }
         }
         List<PriceBarEntity> out = new ArrayList<>(byTime.values());
-        log.info("Fetched {} {} bars for {} from IBKR via ExecutionEngine (since {})", out.size(), timeframe, symbol, start);
+        log.info(
+                "Fetched {} {} bars for {} from IBKR via ExecutionEngine (since {})",
+                out.size(),
+                timeframe,
+                symbol,
+                start);
         return out;
     }
 
