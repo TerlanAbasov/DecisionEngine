@@ -46,7 +46,10 @@ public class CommandSender {
             return new SendResult(status, withTrace(reply));
         } catch (FeignException e) {
             if (e.status() == 401) {
-                log.error("ExecutionEngine refused DecisionEngine's token for {} {}", command.command(), command.identifier());
+                log.error(
+                        "ExecutionEngine refused DecisionEngine's token for {} {}",
+                        command.command(),
+                        command.identifier());
                 return new SendResult(
                         CommandStatus.FAILED,
                         "ExecutionEngine refused DecisionEngine's token (HTTP 401): both apps need the same JWT secret");

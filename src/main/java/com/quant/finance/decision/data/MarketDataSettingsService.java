@@ -31,7 +31,8 @@ public class MarketDataSettingsService {
             Clock clock,
             ExecutionEngineClient executionEngine) {
         this.repo = repo;
-        this.clientsBySource = clients.stream().collect(Collectors.toMap(MarketDataClient::source, Function.identity()));
+        this.clientsBySource =
+                clients.stream().collect(Collectors.toMap(MarketDataClient::source, Function.identity()));
         this.clock = clock;
         this.executionEngine = executionEngine;
     }
@@ -89,11 +90,13 @@ public class MarketDataSettingsService {
 
     private synchronized MarketDataSettings load() {
         if (cached == null) {
-            cached = repo.findById(1L).map(MarketDataSettingsService::toSettings).orElseGet(() -> {
-                MarketDataSettings defaults = MarketDataSettings.defaults();
-                repo.save(toEntity(defaults));
-                return defaults;
-            });
+            cached = repo.findById(1L)
+                    .map(MarketDataSettingsService::toSettings)
+                    .orElseGet(() -> {
+                        MarketDataSettings defaults = MarketDataSettings.defaults();
+                        repo.save(toEntity(defaults));
+                        return defaults;
+                    });
         }
         return cached;
     }

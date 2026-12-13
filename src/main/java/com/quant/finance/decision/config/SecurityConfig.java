@@ -96,12 +96,10 @@ public class SecurityConfig {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSigningKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        decoder.setJwtValidator(
-                new DelegatingOAuth2TokenValidator<>(
-                        JwtValidators.createDefaultWithIssuer(JwtService.ISSUER),
-                        // service tokens are only for ExecutionEngine; this API never accepts them
-                        new JwtClaimValidator<String>(JwtService.ROLE_CLAIM,
-                                role -> !JwtService.SERVICE_ROLE.equals(role))));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(JwtService.ISSUER),
+                // service tokens are only for ExecutionEngine; this API never accepts them
+                new JwtClaimValidator<String>(JwtService.ROLE_CLAIM, role -> !JwtService.SERVICE_ROLE.equals(role))));
         return decoder;
     }
 

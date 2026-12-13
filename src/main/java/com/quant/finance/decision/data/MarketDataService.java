@@ -68,9 +68,14 @@ public class MarketDataService {
 
     private void ensureSymbol(MarketDataClient client, String symbol) {
         String source = client.source();
-        PriceBarEntity newest = repo.findTopBySymbolAndSourceOrderByBarTimeDesc(symbol, source).orElse(null);
+        PriceBarEntity newest =
+                repo.findTopBySymbolAndSourceOrderByBarTimeDesc(symbol, source).orElse(null);
         if (newest == null) {
-            log.info("MarketData: {} not cached from {} — fetching full history @ {}", symbol, source, client.configuredTimeframe());
+            log.info(
+                    "MarketData: {} not cached from {} — fetching full history @ {}",
+                    symbol,
+                    source,
+                    client.configuredTimeframe());
             List<PriceBarEntity> bars = client.fetchHistory(symbol);
             repo.saveAll(bars);
             log.info("MarketData: {} cached {} bars", symbol, bars.size());
@@ -85,7 +90,12 @@ public class MarketDataService {
             repo.deleteBySymbolAndSource(symbol, source);
             List<PriceBarEntity> bars = client.fetchHistory(symbol);
             repo.saveAll(bars);
-            log.info("MarketData: {} recached {} bars @ {} from {}", symbol, bars.size(), client.configuredTimeframe(), source);
+            log.info(
+                    "MarketData: {} recached {} bars @ {} from {}",
+                    symbol,
+                    bars.size(),
+                    client.configuredTimeframe(),
+                    source);
         }
     }
 
@@ -100,7 +110,11 @@ public class MarketDataService {
     @Transactional
     public int refresh(String symbol) {
         MarketDataClient client = channels.backtestClient();
-        log.info("MarketData: refreshing {} (full re-fetch @ {} from {})", symbol, client.configuredTimeframe(), client.source());
+        log.info(
+                "MarketData: refreshing {} (full re-fetch @ {} from {})",
+                symbol,
+                client.configuredTimeframe(),
+                client.source());
         repo.deleteBySymbolAndSource(symbol, client.source());
         List<PriceBarEntity> bars = client.fetchHistory(symbol);
         repo.saveAll(bars);
@@ -110,7 +124,8 @@ public class MarketDataService {
 
     @Transactional
     public BarSeries getBars(String symbol, LocalDate start, LocalDate end) {
-        MarketDataClient client = channels.backtestClient(); // one channel for the whole read, even if switched meanwhile
+        MarketDataClient client =
+                channels.backtestClient(); // one channel for the whole read, even if switched meanwhile
         ensureSymbol(client, symbol);
         List<BarRow> rows;
         if (start != null && end != null) {
