@@ -1,0 +1,35 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261213-market-data-settings
+            author: Tarlan Abasov
+            comment: >
+                Which market-data channel (ALPACA or IBKR) backtests and live trading read, chosen in EngineUI. One row, id 1;
+                it starts on ALPACA for both, which is what the app used before the choice existed.
+            changes:
+                -   createTable:
+                        tableName: market_data_settings
+                        columns:
+                            -   column:
+                                    name: id
+                                    type: BIGINT
+                                    constraints:
+                                        primaryKey: true
+                                        nullable: false
+                            -   column:
+                                    name: backtest_channel
+                                    type: VARCHAR(16)
+                                    defaultValue: ALPACA
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: live_channel
+                                    type: VARCHAR(16)
+                                    defaultValue: ALPACA
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: updated_at
+                                    type: TIMESTAMP
+                            -   column:
+                                    name: updated_by
+                                    type: VARCHAR(64)

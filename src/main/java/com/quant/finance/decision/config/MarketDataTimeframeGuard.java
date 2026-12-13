@@ -1,6 +1,5 @@
 package com.quant.finance.decision.config;
 
-import com.quant.finance.decision.data.MarketDataClient;
 import com.quant.finance.decision.repository.PriceBarRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
@@ -18,17 +17,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class MarketDataTimeframeGuard implements CommandLineRunner {
 
     private final PriceBarRepository repo;
-    private final MarketDataClient client;
+    private final ApplicationProperties properties;
 
-    public MarketDataTimeframeGuard(PriceBarRepository repo, MarketDataClient client) {
+    public MarketDataTimeframeGuard(PriceBarRepository repo, ApplicationProperties properties) {
         this.repo = repo;
-        this.client = client;
+        this.properties = properties;
     }
 
     @Override
     @Transactional
     public void run(String... args) {
-        String frame = client.configuredTimeframe();
+        String frame = properties.getAlpaca().getTimeframe(); // every channel fetches at this interval
         int dropped = repo.deleteByTimeframeNot(frame);
         if (dropped > 0) {
             log.warn(

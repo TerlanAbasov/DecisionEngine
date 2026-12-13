@@ -63,6 +63,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers("/api/users/**")
                         .hasRole("ADMIN")
+                        // switching channels changes what live trading's signals are computed from
+                        .requestMatchers(HttpMethod.PUT, "/api/market-data/settings")
+                        .hasRole("ADMIN")
                         .anyRequest()
                         .authenticated())
                 .oauth2ResourceServer(

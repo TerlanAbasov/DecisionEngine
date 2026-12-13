@@ -1,0 +1,27 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261213-price-bar-source-key
+            author: Tarlan Abasov
+            comment: >
+                Bars from different market-data channels (alpaca, ib) are cached side by side: price_bar is unique per
+                (symbol, source, bar_time) instead of (symbol, bar_time). Rows without a source predate the channels and were
+                fetched from Alpaca; source becomes required.
+            changes:
+                -   update:
+                        tableName: price_bar
+                        columns:
+                            -   column:
+                                    name: source
+                                    value: alpaca
+                        where: source IS NULL
+                -   addNotNullConstraint:
+                        tableName: price_bar
+                        columnName: source
+                        columnDataType: VARCHAR(255)
+                -   dropUniqueConstraint:
+                        tableName: price_bar
+                        constraintName: uk_symbol_date
+                -   addUniqueConstraint:
+                        tableName: price_bar
+                        columnNames: symbol, source, bar_time
+                        constraintName: uk_price_bar_symbol_source_time
