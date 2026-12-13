@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -105,7 +106,7 @@ public class MarketDataController {
     public Map<String, Integer> pull(@RequestParam List<String> symbols) {
         Map<String, Integer> out = new LinkedHashMap<>();
         for (String symbol : symbols) {
-            String normalizedSymbol = symbol.toUpperCase();
+            String normalizedSymbol = symbol.toUpperCase(Locale.ROOT);
             try {
                 out.put(normalizedSymbol, service.refresh(normalizedSymbol));
             } catch (RuntimeException e) {
@@ -123,6 +124,6 @@ public class MarketDataController {
     /** Permanently drops a symbol's cached bars. Not a universe removal — see /api/universe. */
     @DeleteMapping("/{symbol}")
     public Map<String, Integer> purge(@PathVariable String symbol) {
-        return Map.of("deleted", service.purge(symbol.toUpperCase()));
+        return Map.of("deleted", service.purge(symbol.toUpperCase(Locale.ROOT)));
     }
 }

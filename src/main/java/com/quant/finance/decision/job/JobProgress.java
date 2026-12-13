@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -243,9 +244,9 @@ public final class JobProgress {
             weighted += stepState.weight
                     * (state == State.DONE ? 1.0 : state == State.ACTIVE && total > 0 ? (double) done / total : 0.0);
             stepDtos.add(new JobStepDto(
-                    key.name().toLowerCase(),
+                    key.name().toLowerCase(Locale.ROOT),
                     stepState.label,
-                    state.name().toLowerCase(),
+                    state.name().toLowerCase(Locale.ROOT),
                     state == State.DONE ? total : done,
                     total,
                     stepState.detail));
@@ -258,7 +259,7 @@ public final class JobProgress {
             boolean loaded = item.state == ItemState.DONE;
             symbolDtos.add(new JobItemDto(
                     item.name,
-                    item.state.name().toLowerCase(),
+                    item.state.name().toLowerCase(Locale.ROOT),
                     loaded ? Math.min(item.done.get(), unitsPerSymbol) : 0,
                     loaded ? unitsPerSymbol : 0));
         }
@@ -266,7 +267,7 @@ public final class JobProgress {
         List<String> running = new ArrayList<>();
         for (Item item : strategies.values()) {
             ItemState st = item.state;
-            strategyDtos.add(new JobItemDto(item.name, st.name().toLowerCase(), 0, 0));
+            strategyDtos.add(new JobItemDto(item.name, st.name().toLowerCase(Locale.ROOT), 0, 0));
             if (st == ItemState.RUNNING) {
                 running.add(item.name);
             }

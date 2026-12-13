@@ -4,6 +4,7 @@ import com.quant.finance.decision.autotrade.ExecutionEngineClient;
 import com.quant.finance.decision.client.AlpacaClient;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.Locale;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.boot.SpringApplication;
@@ -16,6 +17,8 @@ import org.springframework.core.env.Environment;
 @Slf4j
 public class DecisionEngineApplication {
     public static void main(String[] args) {
+        // English-only app: number and date formatting must not follow the host's locale (az/tr print 1,50)
+        Locale.setDefault(Locale.US);
         System.setProperty("spring.devtools.restart.enabled", "false");
         SpringApplication app = new SpringApplication(DecisionEngineApplication.class);
         Environment env = app.run(args).getEnvironment();

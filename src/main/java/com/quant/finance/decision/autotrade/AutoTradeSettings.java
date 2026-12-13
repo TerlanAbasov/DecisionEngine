@@ -6,6 +6,7 @@ import com.quant.finance.decision.strategy.TradingStrategy;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -96,7 +97,7 @@ public record AutoTradeSettings(
                 throw new IllegalArgumentException("Unknown strategy: " + n);
             }
         });
-        List<String> symbolList = cleaned(symbols, n -> n.trim().toUpperCase(), n -> {
+        List<String> symbolList = cleaned(symbols, n -> n.trim().toUpperCase(Locale.ROOT), n -> {
             if (!SYMBOL.matcher(n).matches()) {
                 throw new IllegalArgumentException("Invalid symbol: " + n);
             }

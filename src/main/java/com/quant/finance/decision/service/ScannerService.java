@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -162,7 +163,7 @@ public class ScannerService {
 
     @Transactional
     public SignalOverlayDto chartSignals(String symbol, String timeframe, List<String> names, int limit) {
-        String normalizedSymbol = symbol.trim().toUpperCase();
+        String normalizedSymbol = symbol.trim().toUpperCase(Locale.ROOT);
         BarSeries nativeSeries = marketData.getBars(normalizedSymbol, null, null);
         boolean forced = timeframe != null && !Timeframe.isAuto(timeframe);
         Timeframe forcedFrame = forced ? Timeframe.from(timeframe) : null;

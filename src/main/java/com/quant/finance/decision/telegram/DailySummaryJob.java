@@ -15,6 +15,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -105,7 +106,7 @@ public class DailySummaryJob {
         if (!byStatus.isEmpty()) {
             out.append(" (")
                     .append(byStatus.entrySet().stream()
-                            .map(e -> esc(e.getKey().toLowerCase()) + " " + e.getValue())
+                            .map(e -> esc(e.getKey().toLowerCase(Locale.ROOT)) + " " + e.getValue())
                             .collect(Collectors.joining(", ")))
                     .append(')');
         }

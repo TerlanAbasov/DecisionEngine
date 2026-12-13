@@ -1,5 +1,7 @@
 package com.quant.finance.decision.engine;
 
+import java.util.Locale;
+
 /**
  * Resampling target for a backtest: stored bars can be aggregated UP to a coarser frame (never finer); {@link #NATIVE} keeps them untouched.
  * Sub-day frames align to UTC midnight buckets; {@code W1}/{@code MN}/{@code Q1}/{@code Y1} are calendar-bucketed.
@@ -36,7 +38,7 @@ public enum Timeframe {
         if (text == null || text.isBlank()) {
             return NATIVE;
         }
-        String key = text.trim().toUpperCase().replace(" ", "").replace("-", "").replace("_", "");
+        String key = text.trim().toUpperCase(Locale.ROOT).replace(" ", "").replace("-", "").replace("_", "");
         return switch (key) {
             case "", "NATIVE", "RAW", "ASIS" -> NATIVE;
             case "M5", "5M", "5MIN", "5MINUTE" -> M5;
@@ -67,7 +69,7 @@ public enum Timeframe {
         if (text == null || text.isBlank()) {
             return true;
         }
-        String key = text.trim().toUpperCase();
+        String key = text.trim().toUpperCase(Locale.ROOT);
         return key.equals("AUTO") || key.equals("DEFAULT") || key.equals("PER_STRATEGY");
     }
 

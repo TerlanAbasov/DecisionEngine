@@ -9,6 +9,7 @@ import com.quant.finance.decision.job.BacktestJobService;
 import com.quant.finance.decision.service.BacktestService;
 import com.quant.finance.decision.service.EnsembleService;
 import java.util.List;
+import java.util.Locale;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -68,8 +69,8 @@ public class BacktestJobController {
         }
         return started(jobs.submit(
                 JobKind.PAIRS,
-                "Pairs " + request.symbolA().toUpperCase() + "/"
-                        + request.symbolB().toUpperCase() + tf(request.timeframe()),
+                "Pairs " + request.symbolA().toUpperCase(Locale.ROOT) + "/"
+                        + request.symbolB().toUpperCase(Locale.ROOT) + tf(request.timeframe()),
                 request,
                 p -> backtests.runPairs(request, p)));
     }
