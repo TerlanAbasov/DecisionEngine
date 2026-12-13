@@ -39,6 +39,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Set;
@@ -611,8 +612,8 @@ public class BacktestService {
             builder.takeProfitPct(request.takeProfitPct());
         }
         BacktestConfig config = builder.build();
-        String symA = request.symbolA().toUpperCase();
-        String symB = request.symbolB().toUpperCase();
+        String symA = request.symbolA().toUpperCase(Locale.ROOT);
+        String symB = request.symbolB().toUpperCase(Locale.ROOT);
         progress.planSymbols(List.of(symA, symB));
         progress.complete(Step.PREPARE);
 
@@ -948,7 +949,7 @@ public class BacktestService {
         Double ddFloor = maxDrawdownPct == null ? null : -Math.abs(maxDrawdownPct);
         String symbolLike = (symbol == null || symbol.isBlank())
                 ? null
-                : "%," + symbol.trim().toUpperCase() + ",%";
+                : "%," + symbol.trim().toUpperCase(Locale.ROOT) + ",%";
 
         List<BacktestRunEntity> runs = runRepo.filter(
                 (strategy == null || strategy.isBlank()) ? null : strategy,
@@ -964,7 +965,7 @@ public class BacktestService {
         log.info(
                 "Run history: strategy={} symbol={} sort={} {} -> {} rows",
                 strategy == null || strategy.isBlank() ? "*" : strategy,
-                symbol == null || symbol.isBlank() ? "*" : symbol.trim().toUpperCase(),
+                symbol == null || symbol.isBlank() ? "*" : symbol.trim().toUpperCase(Locale.ROOT),
                 col,
                 direction,
                 runs.size());

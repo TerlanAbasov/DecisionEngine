@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -215,7 +216,7 @@ public class StrategyService {
         if (update.recommendedTimeframe() != null) {
             // blank / "auto" -> null, meaning "use the category default"
             String raw = update.recommendedTimeframe().trim();
-            String frame = Timeframe.isAuto(raw) ? null : raw.toUpperCase();
+            String frame = Timeframe.isAuto(raw) ? null : raw.toUpperCase(Locale.ROOT);
             if (frame != null && !isKnownTimeframe(frame)) {
                 throw new IllegalArgumentException("recommendedTimeframe must be a Timeframe name (e.g. M15, H1, D1)");
             }
@@ -374,7 +375,7 @@ public class StrategyService {
 
     private static boolean isKnownTimeframe(String value) {
         try {
-            Timeframe.valueOf(value.trim().toUpperCase());
+            Timeframe.valueOf(value.trim().toUpperCase(Locale.ROOT));
             return true;
         } catch (IllegalArgumentException ex) {
             return false;
@@ -426,7 +427,7 @@ public class StrategyService {
                 : Arrays.asList(config.getTags().split(","));
         String recommendedFrame =
                 (config.getRecommendedTimeframe() != null && isKnownTimeframe(config.getRecommendedTimeframe()))
-                        ? config.getRecommendedTimeframe().toUpperCase()
+                        ? config.getRecommendedTimeframe().toUpperCase(Locale.ROOT)
                         : defaultTimeframe(config.getCategory());
         boolean intraday = config.getIntraday() != null ? config.getIntraday() : defaultIntraday(config.getCategory());
         return new StrategyDto(

@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -123,7 +124,7 @@ public class MarketDataService {
      */
     @Transactional
     public PriceSeriesDto priceSeries(String symbol, String timeframe, LocalDate start, LocalDate end, int limit) {
-        String normalizedSymbol = symbol.trim().toUpperCase();
+        String normalizedSymbol = symbol.trim().toUpperCase(Locale.ROOT);
         Timeframe frame = Timeframe.from(timeframe);
         BarSeries bars = BarResampler.resample(getBars(normalizedSymbol, start, end), frame);
         int barCount = bars.size();

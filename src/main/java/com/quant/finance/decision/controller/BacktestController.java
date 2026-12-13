@@ -12,6 +12,7 @@ import com.quant.finance.decision.dto.Dtos.TradePageDto;
 import com.quant.finance.decision.service.BacktestService;
 import com.quant.finance.decision.service.EnsembleService;
 import java.util.List;
+import java.util.Locale;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -143,7 +144,7 @@ public class BacktestController {
         StringBuilder name = new StringBuilder("trades-run-").append(runId);
         for (String filter : new String[] {symbol, side}) {
             if (filter != null && !filter.isBlank()) {
-                name.append('-').append(filter.trim().toUpperCase().replaceAll("[^A-Z0-9._]", "_"));
+                name.append('-').append(filter.trim().toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9._]", "_"));
             }
         }
         return name.append(".xlsx").toString();

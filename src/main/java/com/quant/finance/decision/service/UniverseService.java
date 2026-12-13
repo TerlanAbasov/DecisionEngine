@@ -3,6 +3,7 @@ package com.quant.finance.decision.service;
 import com.quant.finance.decision.entity.UniverseSymbolEntity;
 import com.quant.finance.decision.repository.UniverseSymbolRepository;
 import java.util.List;
+import java.util.Locale;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,15 +57,15 @@ public class UniverseService {
     @Transactional
     public List<String> remove(String symbol) {
         if (symbol != null) {
-            repo.deleteBySymbol(symbol.trim().toUpperCase());
-            log.info("Universe: removed {}", symbol.trim().toUpperCase());
+            repo.deleteBySymbol(symbol.trim().toUpperCase(Locale.ROOT));
+            log.info("Universe: removed {}", symbol.trim().toUpperCase(Locale.ROOT));
         }
         return get();
     }
 
     @Transactional
     public void add(String symbol) {
-        String normalized = symbol.trim().toUpperCase();
+        String normalized = symbol.trim().toUpperCase(Locale.ROOT);
         if (!normalized.isEmpty() && !repo.existsBySymbol(normalized)) {
             repo.save(new UniverseSymbolEntity(normalized));
             log.info("Universe: added {}", normalized);

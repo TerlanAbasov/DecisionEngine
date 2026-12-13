@@ -9,6 +9,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -58,7 +59,7 @@ public class TelegramLinkService {
     /** Links the code's account to {@code telegramUserId} and returns its username; IllegalArgumentException when that cannot be done. */
     @Transactional
     public String link(String code, long telegramUserId) {
-        String key = code == null ? "" : code.trim().toUpperCase();
+        String key = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
         PendingCode pending = codes.remove(key);
         if (pending == null || clock.instant().isAfter(pending.expiresAt())) {
             throw new IllegalArgumentException("That code is unknown or expired. Get a new one in EngineUI → Account.");
