@@ -39,17 +39,91 @@ class TelegramMenuTest {
 
         assertThat(signals.html()).contains("Signals");
         assertThat(data(signals.rows()))
-                .containsExactly("run:signals", "run:scan", "run:watches", "mn:p:UNWATCH:0", TelegramMenu.HOME);
+                .containsExactly(
+                        "run:signals", "run:scan", "run:watches", "mn:p:WATCH:0", "mn:p:UNWATCH:0", TelegramMenu.HOME);
     }
 
     @Test
     void everyPickerHasAWayBack() {
+        when(strategies.list(false)).thenReturn(List.of(strategy("rsi", true)));
         for (TelegramMenu.Picker picker : TelegramMenu.Picker.values()) {
             assertThat(picker.back).as(picker.name()).isNotNull();
+            String suffix = picker.parent == null ? "" : ":0";
             TelegramMenu.Screen page =
-                    menu.screen("mn:p:" + picker.name() + ":0").orElseThrow();
-            assertThat(data(page.rows())).last().isEqualTo("mn:c:" + picker.back.name());
+                    menu.screen("mn:p:" + picker.name() + ":0" + suffix).orElseThrow();
+            String back = picker.parent == null ? "mn:c:" + picker.back.name() : "mn:p:" + picker.parent + ":0";
+            assertThat(data(page.rows())).as(picker.name()).last().isEqualTo(back);
         }
+    }
+
+    @Test
+    void watchPicksAnEnabledStrategyThenTheUniverseOrASymbol() {
+        when(strategies.list(false)).thenReturn(List.of(strategy("macd", false), strategy("rsi", true)));
+        when(universe.get()).thenReturn(List.of("MSFT", "AAPL"));
+
+        TelegramMenu.Screen first = menu.screen("mn:p:WATCH:0").orElseThrow();
+        assertThat(first.rows())
+                .flatExtracting(row -> row)
+                .extracting(Button::text)
+                .containsExactly("rsi", "⬅ Signals");
+        assertThat(data(first.rows()).get(0)).isEqualTo("mn:p:WATCH_ON:0:0");
+
+        TelegramMenu.Screen second = menu.screen("mn:p:WATCH_ON:0:0").orElseThrow();
+        assertThat(second.html()).contains("<code>rsi</code>");
+        assertThat(second.rows().get(0)).extracting(Button::text).containsExactly("🌐 Whole universe", "AAPL", "MSFT");
+
+        assertThat(menu.command("mn:do:WATCH_ON:0:*")).contains("watch rsi");
+        assertThat(menu.command("mn:do:WATCH_ON:0:AAPL")).contains("watch rsi AAPL");
+        assertThat(menu.command("mn:do:WATCH_ON:0:TSLA")).isEmpty();
+        assertThat(menu.command("mn:do:WATCH_ON:1:AAPL")).isEmpty();
+    }
+
+    @Test
+    void forwardPicksAnEnabledStrategyThenASymbol() {
+        when(strategies.list(false)).thenReturn(List.of(strategy("rsi", true)));
+        when(universe.get()).thenReturn(List.of("AAPL"));
+
+        assertThat(data(menu.screen("mn:p:FORWARD_ON:0:0").orElseThrow().rows()))
+                .startsWith("mn:do:FORWARD_ON:0:AAPL");
+        assertThat(menu.command("mn:do:FORWARD_ON:0:AAPL")).contains("forward rsi AAPL");
+        assertThat(menu.command("mn:do:FORWARD_ON:0:*")).isEmpty();
+    }
+
+    @Test
+    void backtestPicksAnyStrategyThenAPeriod() {
+        when(strategies.list(false)).thenReturn(List.of(strategy("macd", false), strategy("rsi", true)));
+
+        TelegramMenu.Screen periods = menu.screen("mn:p:BACKTEST_DAYS:0:0").orElseThrow();
+        assertThat(periods.html()).contains("<code>macd</code>");
+        assertThat(periods.rows())
+                .flatExtracting(row -> row)
+                .extracting(Button::text)
+                .containsExactly("30 days", "90 days", "180 days", "1 year", "2 years", "⬅ Back");
+
+        assertThat(menu.command("mn:do:BACKTEST_DAYS:0:365")).contains("backtest macd 365");
+        assertThat(menu.command("mn:do:BACKTEST_DAYS:1:30")).contains("backtest rsi 30");
+        assertThat(menu.command("mn:do:BACKTEST_DAYS:0:999")).isEmpty();
+    }
+
+    @Test
+    void aFirstListIsNotACommandAndASecondListNeedsItsStrategy() {
+        when(strategies.list(false)).thenReturn(List.of(strategy("rsi", true)));
+
+        assertThat(menu.command("mn:do:WATCH:0")).isEmpty();
+        assertThat(menu.screen("mn:p:WATCH_ON:0")).isEmpty();
+        assertThat(menu.screen("mn:p:WATCH:0:0")).isEmpty();
+        assertThat(menu.screen("mn:p:WATCH_ON:0:5").orElseThrow().html()).contains("no longer in the list");
+    }
+
+    @Test
+    void secondListsKeepTheirStrategyWhenPaging() {
+        when(strategies.list(false)).thenReturn(List.of(strategy("rsi", true)));
+        when(universe.get())
+                .thenReturn(IntStream.range(0, 30).mapToObj(i -> "S" + i).toList());
+
+        TelegramMenu.Screen first = menu.screen("mn:p:FORWARD_ON:0:0").orElseThrow();
+
+        assertThat(data(first.rows())).contains("mn:p:FORWARD_ON:1:0");
     }
 
     @Test
@@ -111,7 +185,15 @@ class TelegramMenuTest {
     void callbackDataFitsTelegramsLimit() {
         when(strategies.list(false)).thenReturn(List.of(strategy("a".repeat(120), true)));
         when(universe.get()).thenReturn(List.of("BRK.B"));
-        for (String screen : List.of("mn:home", "mn:p:STRATEGY:0", "mn:p:PULL:0", "mn:p:REMOVE:0")) {
+        for (String screen : List.of(
+                "mn:home",
+                "mn:p:STRATEGY:0",
+                "mn:p:PULL:0",
+                "mn:p:REMOVE:0",
+                "mn:p:WATCH:0",
+                "mn:p:WATCH_ON:0:0",
+                "mn:p:FORWARD_ON:0:0",
+                "mn:p:BACKTEST_DAYS:0:0")) {
             assertThat(data(menu.screen(screen).orElseThrow().rows()))
                     .allSatisfy(d -> assertThat(d.getBytes(java.nio.charset.StandardCharsets.UTF_8).length)
                             .isLessThanOrEqualTo(64));
