@@ -17,12 +17,15 @@ import org.springframework.stereotype.Component;
 /**
  * /menu: the bot's commands as buttons, in one message that changes in place (see {@link CommandRouter}). A command
  * button runs the command as if it had been typed ({@link BotReply#command}), so its answer, its ADMIN check and its ✅
- * / ❌ question come as usual. Commands that need a strategy, watch or symbol get a list to pick from.
+ * / ❌ question come as usual. Commands that need a strategy, watch, symbol or period get lists to pick from: one list
+ * (enable / disable, stop a watch, refresh or remove a symbol) or two (watch, forward: strategy then symbol; backtest:
+ * strategy then period).
  *
- * <p>Callback data, all under {@value #PREFIX}: {@code home}, {@code c:CATEGORY}, {@code p:PICKER:PAGE} (a page of a
- * list) and {@code do:PICKER:KEY} (the picked item: turned into a command by {@link #command}). Strategies are picked
- * by their position in the name-sorted list, because names can be longer than Telegram's 64 bytes of callback data;
- * the confirmation question names the strategy before anything changes.
+ * <p>Callback data, all under {@value #PREFIX}: {@code home}, {@code c:CATEGORY}, {@code p:PICKER:PAGE[:STRATEGY]} (a
+ * page of a list; the second list of two carries the strategy picked in the first) and {@code
+ * do:PICKER:[STRATEGY:]KEY} (the picked item: turned into a command by {@link #command}, which checks it again).
+ * Strategies are picked by their position in the name-sorted list, because names can be longer than Telegram's 64
+ * bytes of callback data; the answer or confirmation question names the strategy.
  */
 @Component
 @RequiredArgsConstructor
@@ -33,6 +36,10 @@ public class TelegramMenu {
     static final String CAT = PREFIX + "c:";
     static final String PAGE = PREFIX + "p:";
     static final String DO = PREFIX + "do:";
+    /** The key of "the whole universe" in the watch list. */
+    static final String UNIVERSE_KEY = "*";
+    /** Backtest periods offered, in days. */
+    static final List<Integer> PERIODS = List.of(30, 90, 180, 365, 730);
 
     private final StrategyService strategies;
     private final SignalWatchService watches;
@@ -50,14 +57,16 @@ public class TelegramMenu {
                         BotReply.command("📊 Status", "status"),
                         BotReply.command("📜 Recent commands", "commands"),
                         BotReply.command("▶ Turn on", "autotrade on"),
-                        BotReply.command("⏸ Turn off", "autotrade off"))),
+                        BotReply.command("⏸ Turn off", "autotrade off"),
+                        new Button("📤 Forward a signal", PAGE + "FORWARD:0"))),
         SIGNALS(
                 "📈 Signals",
-                "Signals, scans and watches. To add a watch, type /watch STRATEGY [SYMBOL].",
+                "Signals, scans and watches.",
                 List.of(
                         BotReply.command("🆕 Latest signals", "signals"),
                         BotReply.command("🔍 Scan universe", "scan"),
                         BotReply.command("👀 Watches", "watches"),
+                        new Button("➕ Watch a strategy", PAGE + "WATCH:0"),
                         new Button("✖️ Stop a watch", PAGE + "UNWATCH:0"))),
         STRATEGIES(
                 "🧠 Strategies",
@@ -67,8 +76,11 @@ public class TelegramMenu {
                         new Button("🔀 Enable / disable", PAGE + "STRATEGY:0"))),
         BACKTESTS(
                 "🧪 Backtests",
-                "To run one, type /backtest STRATEGY [days].",
-                List.of(BotReply.command("⏳ Running job", "job"), BotReply.command("⛔ Cancel job", "canceljob"))),
+                "Backtest a strategy on the universe.",
+                List.of(
+                        new Button("▶ Run a backtest", PAGE + "BACKTEST:0"),
+                        BotReply.command("⏳ Running job", "job"),
+                        BotReply.command("⛔ Cancel job", "canceljob"))),
         UNIVERSE(
                 "🌐 Universe",
                 "The symbols every strategy scans. To add symbols, type /universe_add SYMBOL...",
@@ -96,23 +108,50 @@ public class TelegramMenu {
         }
     }
 
-    /** A list to pick one item from; {@code perPage} items, {@code perRow} to a row. */
+    /**
+     * A list to pick one item from; {@code perPage} items, {@code perRow} to a row. A list with a {@code next} is the
+     * first of two: picking a strategy opens {@code next}; a list with a {@code parent} is the second, and its title
+     * names the strategy ({@code %s}).
+     */
     enum Picker {
-        STRATEGY("🔀 <b>Enable or disable which strategy?</b>\n✅ on · ⏸ off", Category.STRATEGIES, 10, 2),
-        UNWATCH("✖️ <b>Stop which watch?</b>", Category.SIGNALS, 10, 1),
-        PULL("🔄 <b>Refresh market data for which symbol?</b>", Category.UNIVERSE, 24, 3),
-        REMOVE("➖ <b>Remove which symbol from the universe?</b>", Category.UNIVERSE, 24, 3);
+        STRATEGY("🔀 <b>Enable or disable which strategy?</b>\n✅ on · ⏸ off", Category.STRATEGIES, null, null, 10, 2),
+        UNWATCH("✖️ <b>Stop which watch?</b>", Category.SIGNALS, null, null, 10, 1),
+        PULL("🔄 <b>Refresh market data for which symbol?</b>", Category.UNIVERSE, null, null, 24, 3),
+        REMOVE("➖ <b>Remove which symbol from the universe?</b>", Category.UNIVERSE, null, null, 24, 3),
+        WATCH(
+                "👀 <b>Watch which strategy?</b>\nYou get a message when its signal flips.",
+                Category.SIGNALS,
+                null,
+                "WATCH_ON",
+                10,
+                2),
+        WATCH_ON("👀 <b>Watch %s on…</b>", Category.SIGNALS, "WATCH", null, 24, 3),
+        FORWARD("📤 <b>Forward which strategy's current signal?</b>", Category.AUTO, null, "FORWARD_ON", 10, 2),
+        FORWARD_ON(
+                "📤 <b>Forward %s's signal on which symbol?</b>\nYou confirm the order before it is sent.",
+                Category.AUTO, "FORWARD", null, 24, 3),
+        BACKTEST("🧪 <b>Backtest which strategy?</b>", Category.BACKTESTS, null, "BACKTEST_DAYS", 10, 2),
+        BACKTEST_DAYS("🧪 <b>Backtest %s on the universe over…</b>", Category.BACKTESTS, "BACKTEST", null, 6, 3);
 
         final String title;
         final Category back;
+        final String parent;
+        final String next;
         final int perPage;
         final int perRow;
 
-        Picker(String title, Category back, int perPage, int perRow) {
+        Picker(String title, Category back, String parent, String next, int perPage, int perRow) {
             this.title = title;
             this.back = back;
+            this.parent = parent;
+            this.next = next;
             this.perPage = perPage;
             this.perRow = perRow;
+        }
+
+        /** Watch and forward only make sense for strategies that produce signals: the enabled ones. */
+        boolean enabledStrategiesOnly() {
+            return this == WATCH || this == WATCH_ON || this == FORWARD || this == FORWARD_ON;
         }
     }
 
@@ -146,11 +185,14 @@ public class TelegramMenu {
         }
         if (data.startsWith(PAGE)) {
             String[] parts = data.substring(PAGE.length()).split(":");
-            if (parts.length != 2) {
+            if (parts.length < 2 || parts.length > 3) {
                 return Optional.empty();
             }
             Optional<Picker> picker = enumValue(Picker.class, parts[0]);
-            return picker.map(p -> page(p, parse(parts[1])));
+            if (picker.isEmpty() || (picker.get().parent != null) != (parts.length == 3)) {
+                return Optional.empty();
+            }
+            return Optional.of(page(picker.get(), parse(parts[1]), parts.length == 3 ? parse(parts[2]) : null));
         }
         return Optional.empty();
     }
@@ -161,24 +203,47 @@ public class TelegramMenu {
         if (parts.length != 2) {
             return Optional.empty();
         }
+        Optional<Picker> found = enumValue(Picker.class, parts[0]).filter(p -> p.next == null);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        Picker picker = found.get();
         String key = parts[1];
-        return enumValue(Picker.class, parts[0]).flatMap(picker -> switch (picker) {
-            case STRATEGY -> {
-                List<StrategyDto> all = sortedStrategies();
-                int index = parse(key);
-                yield index >= 0 && index < all.size()
-                        ? Optional.of("strategy " + all.get(index).name()
-                                + (all.get(index).enabled() ? " off" : " on"))
-                        : Optional.empty();
+        if (picker.parent != null) {
+            String[] pair = key.split(":", 2);
+            if (pair.length != 2) {
+                return Optional.empty();
             }
+            return strategyAt(picker, parse(pair[0])).flatMap(s -> secondStep(picker, s.name(), pair[1]));
+        }
+        return switch (picker) {
+            case STRATEGY ->
+                strategyAt(picker, parse(key)).map(s -> "strategy " + s.name() + (s.enabled() ? " off" : " on"));
             case UNWATCH ->
                 watches.list().stream()
                         .filter(w -> String.valueOf(w.getId()).equals(key))
                         .findFirst()
                         .map(w -> "unwatch " + w.getStrategy() + (w.getSymbol() == null ? "" : " " + w.getSymbol()));
-            case PULL -> universe.get().contains(key) ? Optional.of("pull " + key) : Optional.empty();
-            case REMOVE -> universe.get().contains(key) ? Optional.of("universe_remove " + key) : Optional.empty();
-        });
+            case PULL -> inUniverse(key) ? Optional.of("pull " + key) : Optional.empty();
+            case REMOVE -> inUniverse(key) ? Optional.of("universe_remove " + key) : Optional.empty();
+            default -> Optional.empty();
+        };
+    }
+
+    /** The command for the second of two lists: {@code strategy} was picked first, {@code key} now. */
+    private Optional<String> secondStep(Picker picker, String strategy, String key) {
+        return switch (picker) {
+            case WATCH_ON ->
+                UNIVERSE_KEY.equals(key)
+                        ? Optional.of("watch " + strategy)
+                        : inUniverse(key) ? Optional.of("watch " + strategy + " " + key) : Optional.empty();
+            case FORWARD_ON -> inUniverse(key) ? Optional.of("forward " + strategy + " " + key) : Optional.empty();
+            case BACKTEST_DAYS ->
+                PERIODS.contains(parse(key))
+                        ? Optional.of("backtest " + strategy + " " + parse(key))
+                        : Optional.empty();
+            default -> Optional.empty();
+        };
     }
 
     private static Screen category(Category category) {
@@ -187,41 +252,61 @@ public class TelegramMenu {
         return new Screen("<b>" + esc(category.label) + "</b>\n" + esc(category.about), rows);
     }
 
-    private Screen page(Picker picker, int requested) {
+    /** A page of {@code picker}; {@code strategy} is the position picked in the first list, for a second list. */
+    private Screen page(Picker picker, int requested, Integer strategy) {
+        Button back = picker.parent != null
+                ? new Button("⬅ Back", PAGE + picker.parent + ":0")
+                : new Button("⬅ " + plain(picker.back.label), CAT + picker.back.name());
+        String title = picker.title;
+        if (picker.parent != null) {
+            Optional<StrategyDto> picked = strategyAt(picker, strategy);
+            if (picked.isEmpty()) {
+                return new Screen("That strategy is no longer in the list. Pick it again.", List.of(List.of(back)));
+            }
+            title = String.format(picker.title, Html.code(picked.get().name()));
+        }
+        String context = strategy == null ? "" : ":" + strategy;
         List<Item> items = items(picker);
         int pages = Math.max(1, (items.size() + picker.perPage - 1) / picker.perPage);
         int page = Math.min(Math.max(requested, 0), pages - 1);
         List<Button> buttons = items.stream()
                 .skip((long) page * picker.perPage)
                 .limit(picker.perPage)
-                .map(item -> new Button(item.label(), DO + picker.name() + ":" + item.key()))
+                .map(item -> new Button(item.label(), target(picker, strategy, item.key())))
                 .toList();
         List<List<Button>> rows = new ArrayList<>(grid(buttons, picker.perRow));
         List<Button> nav = new ArrayList<>();
         if (page > 0) {
-            nav.add(new Button("◀ Prev", PAGE + picker.name() + ":" + (page - 1)));
+            nav.add(new Button("◀ Prev", PAGE + picker.name() + ":" + (page - 1) + context));
         }
         if (page < pages - 1) {
-            nav.add(new Button("Next ▶", PAGE + picker.name() + ":" + (page + 1)));
+            nav.add(new Button("Next ▶", PAGE + picker.name() + ":" + (page + 1) + context));
         }
         if (!nav.isEmpty()) {
             rows.add(nav);
         }
-        rows.add(List.of(new Button("⬅ " + plain(picker.back.label), CAT + picker.back.name())));
-        String html = items.isEmpty()
-                ? empty(picker)
-                : picker.title + (pages > 1 ? "\nPage " + (page + 1) + " of " + pages : "");
+        rows.add(List.of(back));
+        String html =
+                items.isEmpty() ? empty(picker) : title + (pages > 1 ? "\nPage " + (page + 1) + " of " + pages : "");
         return new Screen(html, rows);
+    }
+
+    /** Where an item's button leads: the second list, or the command. */
+    private static String target(Picker picker, Integer strategy, String key) {
+        if (picker.next != null) {
+            return PAGE + picker.next + ":0:" + key;
+        }
+        return DO + picker.name() + ":" + (strategy == null ? "" : strategy + ":") + key;
     }
 
     private List<Item> items(Picker picker) {
         return switch (picker) {
-            case STRATEGY -> {
-                List<StrategyDto> all = sortedStrategies();
+            case STRATEGY, WATCH, FORWARD, BACKTEST -> {
+                List<StrategyDto> list = strategiesFor(picker);
                 List<Item> items = new ArrayList<>();
-                for (int i = 0; i < all.size(); i++) {
-                    items.add(new Item(
-                            (all.get(i).enabled() ? "✅ " : "⏸ ") + all.get(i).name(), String.valueOf(i)));
+                for (int i = 0; i < list.size(); i++) {
+                    String mark = picker == Picker.STRATEGY ? (list.get(i).enabled() ? "✅ " : "⏸ ") : "";
+                    items.add(new Item(mark + list.get(i).name(), String.valueOf(i)));
                 }
                 yield items;
             }
@@ -231,21 +316,55 @@ public class TelegramMenu {
                                 w.getStrategy() + " · " + (w.getSymbol() == null ? "universe" : w.getSymbol()),
                                 String.valueOf(w.getId())))
                         .toList();
-            case PULL, REMOVE ->
-                universe.get().stream().sorted().map(s -> new Item(s, s)).toList();
+            case PULL, REMOVE, FORWARD_ON -> symbols();
+            case WATCH_ON -> {
+                List<Item> items = new ArrayList<>();
+                items.add(new Item("🌐 Whole universe", UNIVERSE_KEY));
+                items.addAll(symbols());
+                yield items;
+            }
+            case BACKTEST_DAYS ->
+                PERIODS.stream()
+                        .map(days -> new Item(period(days), String.valueOf(days)))
+                        .toList();
         };
     }
 
     private static String empty(Picker picker) {
         return switch (picker) {
-            case STRATEGY -> "No strategies.";
+            case STRATEGY, BACKTEST -> "No strategies.";
+            case WATCH, FORWARD -> "No enabled strategies. Enable one under 🧠 Strategies.";
             case UNWATCH -> "👀 Nothing is watched.";
-            case PULL, REMOVE -> "🌐 The universe is empty.";
+            case PULL, REMOVE, FORWARD_ON, WATCH_ON -> "🌐 The universe is empty.";
+            case BACKTEST_DAYS -> "No periods.";
         };
     }
 
-    private List<StrategyDto> sortedStrategies() {
+    static String period(int days) {
+        return switch (days) {
+            case 365 -> "1 year";
+            case 730 -> "2 years";
+            default -> days + " days";
+        };
+    }
+
+    private List<Item> symbols() {
+        return universe.get().stream().sorted().map(s -> new Item(s, s)).toList();
+    }
+
+    private boolean inUniverse(String symbol) {
+        return universe.get().contains(symbol);
+    }
+
+    private Optional<StrategyDto> strategyAt(Picker picker, Integer index) {
+        List<StrategyDto> list = strategiesFor(picker);
+        return index != null && index >= 0 && index < list.size() ? Optional.of(list.get(index)) : Optional.empty();
+    }
+
+    /** The strategies a picker lists, by name: all of them, or only the enabled ones. */
+    private List<StrategyDto> strategiesFor(Picker picker) {
         return strategies.list(false).stream()
+                .filter(s -> !picker.enabledStrategiesOnly() || s.enabled())
                 .sorted(Comparator.comparing(StrategyDto::name))
                 .toList();
     }
