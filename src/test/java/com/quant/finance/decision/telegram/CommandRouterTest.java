@@ -38,6 +38,11 @@ class CommandRouterTest {
                     return BotReply.text("echo " + r.args());
                 }),
                 BotCommandSpec.of("danger", "/danger", "Ask first", r -> BotReply.confirm("Do danger", () -> "did it")),
+                BotCommandSpec.of(
+                        "menu",
+                        "/menu",
+                        "Buttons",
+                        r -> BotReply.menu("Pick one", List.of(BotReply.command("Danger", "danger")))),
                 BotCommandSpec.of("bad", "/bad", "Fails", r -> {
                     throw new IllegalArgumentException("nope <x>");
                 }),
@@ -60,6 +65,22 @@ class CommandRouterTest {
         assertThat(out.chatId()).isEqualTo("-100");
         assertThat(seen.get().username()).isEqualTo("alice");
         assertThat(seen.get().role()).isEqualTo(Role.ADMIN);
+    }
+
+    @Test
+    void aMenuReplyCarriesButtonsThatRunCommands() {
+        CommandRouter.Outgoing out = router.process("-100", 42, "/menu");
+
+        assertThat(out.html()).isEqualTo("Pick one");
+        assertThat(out.buttons()).extracting(TelegramApi.Button::data).containsExactly(CommandRouter.RUN + "danger");
+    }
+
+    @Test
+    void aMenuButtonsCommandStillAsksForConfirmation() {
+        CommandRouter.Outgoing out = router.process("-100", 42, "/danger");
+
+        assertThat(out.html()).isEqualTo("❓ Do danger?");
+        assertThat(out.buttons()).hasSize(2);
     }
 
     @Test

@@ -6,7 +6,9 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** /restart, /stop and /deploy: this app's systemd unit, for ADMIN accounts only and after a confirmation. */
+/**
+ * /control (a button menu), /restart, /stop and /deploy: this app's systemd unit, for ADMIN accounts only and after a confirmation.
+ */
 @Component
 @RequiredArgsConstructor
 public class EngineCommands implements BotCommandSet {
@@ -16,6 +18,11 @@ public class EngineCommands implements BotCommandSet {
     @Override
     public List<BotCommandSpec> commands() {
         return List.of(
+                BotCommandSpec.of(
+                        "control",
+                        "/control",
+                        "Deploy, restart or stop DecisionEngine with buttons (ADMIN)",
+                        this::control),
                 BotCommandSpec.of("restart", "/restart", "Restart DecisionEngine (ADMIN)", this::restart),
                 BotCommandSpec.of(
                         "stop", "/stop", "Stop DecisionEngine; start it again on the server (ADMIN)", this::stop),
@@ -24,6 +31,17 @@ public class EngineCommands implements BotCommandSet {
                         "/deploy",
                         "Pull main, build and restart DecisionEngine if it changed (ADMIN)",
                         this::deploy));
+    }
+
+    /** The buttons run /deploy, /restart and /stop, which ask for ✅ / ❌ before doing anything. */
+    private BotReply control(BotRequest request) {
+        requireAdmin(request);
+        return BotReply.menu(
+                "⚙️ <b>DecisionEngine</b> (" + Html.esc(engine.serviceName()) + ")\nWhat should it do?",
+                List.of(
+                        BotReply.command("🚀 Deploy main", "deploy"),
+                        BotReply.command("🔄 Restart", "restart"),
+                        BotReply.command("⏹ Stop", "stop")));
     }
 
     private BotReply restart(BotRequest request) {
