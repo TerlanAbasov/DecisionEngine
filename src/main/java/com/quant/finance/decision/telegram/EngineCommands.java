@@ -38,10 +38,10 @@ public class EngineCommands implements BotCommandSet {
         requireAdmin(request);
         return BotReply.menu(
                 "⚙️ <b>DecisionEngine</b> (" + Html.esc(engine.serviceName()) + ")\nWhat should it do?",
-                List.of(
+                List.of(List.of(
                         BotReply.command("🚀 Deploy main", "deploy"),
                         BotReply.command("🔄 Restart", "restart"),
-                        BotReply.command("⏹ Stop", "stop")));
+                        BotReply.command("⏹ Stop", "stop"))));
     }
 
     private BotReply restart(BotRequest request) {

@@ -24,33 +24,46 @@ class TelegramClientApi implements TelegramApi {
     }
 
     @Override
-    public void sendMessage(String chatId, String html, List<Button> buttons) throws Exception {
+    public void sendMessage(String chatId, String html, List<List<Button>> rows) throws Exception {
         SendMessage.SendMessageBuilder<?, ?> message = SendMessage.builder()
                 .chatId(chatId)
                 .text(html)
                 .parseMode(ParseMode.HTML)
                 .disableWebPagePreview(true);
-        if (buttons != null && !buttons.isEmpty()) {
-            InlineKeyboardRow row = new InlineKeyboardRow();
-            for (Button button : buttons) {
-                row.add(InlineKeyboardButton.builder()
-                        .text(button.text())
-                        .callbackData(button.data())
-                        .build());
-            }
-            message.replyMarkup(InlineKeyboardMarkup.builder().keyboardRow(row).build());
+        InlineKeyboardMarkup keyboard = keyboard(rows);
+        if (keyboard != null) {
+            message.replyMarkup(keyboard);
         }
         client.execute(message.build());
     }
 
     @Override
-    public void editMessage(String chatId, int messageId, String html) throws Exception {
+    public void editMessage(String chatId, int messageId, String html, List<List<Button>> rows) throws Exception {
         client.execute(EditMessageText.builder()
                 .chatId(chatId)
                 .messageId(messageId)
                 .text(html)
                 .parseMode(ParseMode.HTML)
+                .disableWebPagePreview(true)
+                .replyMarkup(keyboard(rows))
                 .build());
+    }
+
+    /** The inline keyboard for {@code rows}; null when there are no buttons. */
+    private static InlineKeyboardMarkup keyboard(List<List<Button>> rows) {
+        if (rows == null || rows.stream().allMatch(List::isEmpty)) {
+            return null;
+        }
+        List<InlineKeyboardRow> keyboard = rows.stream()
+                .filter(row -> !row.isEmpty())
+                .map(row -> new InlineKeyboardRow(row.stream()
+                        .map(button -> InlineKeyboardButton.builder()
+                                .text(button.text())
+                                .callbackData(button.data())
+                                .build())
+                        .toList()))
+                .toList();
+        return InlineKeyboardMarkup.builder().keyboard(keyboard).build();
     }
 
     @Override

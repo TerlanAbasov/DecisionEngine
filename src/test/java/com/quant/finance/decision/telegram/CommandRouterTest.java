@@ -39,17 +39,21 @@ class CommandRouterTest {
                 }),
                 BotCommandSpec.of("danger", "/danger", "Ask first", r -> BotReply.confirm("Do danger", () -> "did it")),
                 BotCommandSpec.of(
-                        "menu",
-                        "/menu",
+                        "buttons",
+                        "/buttons",
                         "Buttons",
-                        r -> BotReply.menu("Pick one", List.of(BotReply.command("Danger", "danger")))),
+                        r -> BotReply.menu("Pick one", List.of(List.of(BotReply.command("Danger", "danger"))))),
                 BotCommandSpec.of("bad", "/bad", "Fails", r -> {
                     throw new IllegalArgumentException("nope <x>");
                 }),
                 BotCommandSpec.of("boom", "/boom", "Crashes", r -> {
                     throw new NullPointerException("npe");
                 }));
-        router = new CommandRouter(List.of(set), mock(TelegramSender.class), confirmations, links, properties);
+        TelegramMenu menu = new TelegramMenu(
+                mock(com.quant.finance.decision.service.StrategyService.class),
+                mock(SignalWatchService.class),
+                mock(com.quant.finance.decision.service.UniverseService.class));
+        router = new CommandRouter(List.of(set), mock(TelegramSender.class), confirmations, links, properties, menu);
     }
 
     @AfterEach
@@ -69,10 +73,12 @@ class CommandRouterTest {
 
     @Test
     void aMenuReplyCarriesButtonsThatRunCommands() {
-        CommandRouter.Outgoing out = router.process("-100", 42, "/menu");
+        CommandRouter.Outgoing out = router.process("-100", 42, "/buttons");
 
         assertThat(out.html()).isEqualTo("Pick one");
-        assertThat(out.buttons()).extracting(TelegramApi.Button::data).containsExactly(CommandRouter.RUN + "danger");
+        assertThat(out.buttons().get(0))
+                .extracting(TelegramApi.Button::data)
+                .containsExactly(CommandRouter.RUN + "danger");
     }
 
     @Test
@@ -80,7 +86,25 @@ class CommandRouterTest {
         CommandRouter.Outgoing out = router.process("-100", 42, "/danger");
 
         assertThat(out.html()).isEqualTo("❓ Do danger?");
-        assertThat(out.buttons()).hasSize(2);
+        assertThat(out.buttons().get(0)).hasSize(2);
+    }
+
+    @Test
+    void menuShowsTheSectionsAsButtons() {
+        CommandRouter.Outgoing out = router.process("-100", 42, "/menu");
+
+        assertThat(out.html()).contains("DecisionEngine");
+        assertThat(out.buttons())
+                .flatExtracting(row -> row)
+                .extracting(TelegramApi.Button::data)
+                .contains(TelegramMenu.CAT + "AUTO", TelegramMenu.CAT + "ENGINE");
+    }
+
+    @Test
+    void startShowsTheMenuToLinkedUsersOnly() {
+        assertThat(router.process("1", 42, "/start").buttons()).isNotEmpty();
+        assertThat(router.process("1", 7, "/start").buttons()).isEmpty();
+        assertThat(router.process("1", 7, "/menu").html()).isEqualTo(CommandRouter.NOT_LINKED);
     }
 
     @Test
@@ -110,8 +134,8 @@ class CommandRouterTest {
         CommandRouter.Outgoing out = router.process("1", 42, "/danger");
 
         assertThat(out.html()).isEqualTo("❓ Do danger?");
-        assertThat(out.buttons()).hasSize(2);
-        String confirm = out.buttons().get(0).data();
+        assertThat(out.buttons().get(0)).hasSize(2);
+        String confirm = out.buttons().get(0).get(0).data();
         assertThat(confirm).startsWith(Confirmations.CONFIRM);
         assertThat(confirmations.answer(confirm, 42).html()).isEqualTo("did it");
     }

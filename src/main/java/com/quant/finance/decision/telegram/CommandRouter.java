@@ -44,6 +44,7 @@ public class CommandRouter {
     private final Confirmations confirmations;
     private final TelegramLinkService links;
     private final ApplicationProperties properties;
+    private final TelegramMenu menu;
     private final ExecutorService handlers = Executors.newFixedThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "telegram-cmd");
         thread.setDaemon(true);
@@ -55,13 +56,19 @@ public class CommandRouter {
             TelegramSender sender,
             Confirmations confirmations,
             TelegramLinkService links,
-            ApplicationProperties properties) {
+            ApplicationProperties properties,
+            TelegramMenu menu) {
         this.sender = sender;
         this.confirmations = confirmations;
         this.links = links;
         this.properties = properties;
+        this.menu = menu;
         register(new BotCommandSpec("start", "/start", "What this bot does", false, true, r -> start(r)));
         register(new BotCommandSpec("help", "/help", "All commands", false, true, r -> BotReply.text(help(r))));
+        register(BotCommandSpec.of("menu", "/menu", "All commands as buttons", r -> {
+            TelegramMenu.Screen home = menu.home();
+            return BotReply.menu(home.html(), home.rows());
+        }));
         for (BotCommandSet set : sets) {
             set.commands().forEach(this::register);
         }
@@ -103,7 +110,7 @@ public class CommandRouter {
     }
 
     /** A reply to send: to {@code chatId}, with buttons when it asks for confirmation. */
-    record Outgoing(String chatId, String html, List<Button> buttons) {}
+    record Outgoing(String chatId, String html, List<List<Button>> buttons) {}
 
     /** What to answer {@code text} from {@code telegramUserId} in {@code chatId}; null when the bot should stay quiet. */
     Outgoing process(String chatId, long telegramUserId, String text) {
@@ -134,9 +141,9 @@ public class CommandRouter {
                 return new Outgoing(
                         chatId,
                         reply.html(),
-                        List.of(
+                        List.of(List.of(
                                 new Button("✅ Confirm", Confirmations.CONFIRM + token),
-                                new Button("❌ Cancel", Confirmations.CANCEL + token)));
+                                new Button("❌ Cancel", Confirmations.CANCEL + token))));
             }
             log.info("AUDIT user={} via=telegram /{} {}", user, spec.name(), request.args());
             return new Outgoing(chatId, reply.html(), reply.buttons());
@@ -184,6 +191,10 @@ public class CommandRouter {
             runMenuButton(callback, from, data.substring(RUN.length()));
             return;
         }
+        if (TelegramMenu.isMenuCallback(data)) {
+            onMenu(callback, from, data);
+            return;
+        }
         Confirmations.Answer answer = confirmations.answer(String.valueOf(callback.getData()), from);
         if (answer == null) {
             return;
@@ -208,6 +219,37 @@ public class CommandRouter {
         if (out != null) {
             sender.send(out.chatId(), out.html(), out.buttons());
         }
+    }
+
+    /**
+     * A /menu button: a navigation button changes the menu message in place; a picked item runs its command like a
+     * typed one. Only linked accounts may browse the menu (its lists show strategies, watches and symbols).
+     */
+    private void onMenu(CallbackQuery callback, long from, String data) {
+        if (callback.getMessage() == null) {
+            sender.answerCallback(callback.getId(), null);
+            return;
+        }
+        if (links.userFor(from).isEmpty()) {
+            sender.answerCallback(callback.getId(), "Link your Telegram account first: /link CODE");
+            return;
+        }
+        if (TelegramMenu.isAction(data)) {
+            Optional<String> command = menu.command(data);
+            if (command.isEmpty()) {
+                sender.answerCallback(callback.getId(), "That item is gone. Open the list again.");
+                return;
+            }
+            runMenuButton(callback, from, command.get());
+            return;
+        }
+        sender.answerCallback(callback.getId(), null);
+        menu.screen(data)
+                .ifPresent(screen -> sender.edit(
+                        String.valueOf(callback.getMessage().getChatId()),
+                        callback.getMessage().getMessageId(),
+                        screen.html(),
+                        screen.rows()));
     }
 
     /** The command in {@code text}, or null: not a command, or addressed to another bot (/cmd@OtherBot in a group). */
@@ -242,8 +284,11 @@ public class CommandRouter {
         if (!request.linked()) {
             return BotReply.text(intro + NOT_LINKED + "\n\nYour Telegram id: " + Html.code(request.telegramUserId()));
         }
-        return BotReply.text(
-                intro + "Signed in as " + Html.bold(request.username()) + ". Send /help for the commands.");
+        TelegramMenu.Screen home = menu.home();
+        return BotReply.menu(
+                intro + "Signed in as " + Html.bold(request.username()) + ". Tap a section below, or send /help for the"
+                        + " typed commands.",
+                home.rows());
     }
 
     private String help(BotRequest request) {

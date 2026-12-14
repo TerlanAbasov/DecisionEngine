@@ -9,9 +9,11 @@ public interface TelegramApi {
     /** An inline button: {@code data} comes back in the callback when it is pressed. */
     record Button(String text, String data) {}
 
-    void sendMessage(String chatId, String html, List<Button> buttons) throws Exception;
+    /** Sends {@code html} with {@code rows} of buttons (none when empty). */
+    void sendMessage(String chatId, String html, List<List<Button>> rows) throws Exception;
 
-    void editMessage(String chatId, int messageId, String html) throws Exception;
+    /** Replaces a message's text and buttons ({@code rows} empty: the buttons go away). */
+    void editMessage(String chatId, int messageId, String html, List<List<Button>> rows) throws Exception;
 
     void answerCallback(String callbackId, String text) throws Exception;
 
@@ -21,10 +23,10 @@ public interface TelegramApi {
     /** Used while application.telegram.enabled is false: nothing leaves the app. */
     TelegramApi DISABLED = new TelegramApi() {
         @Override
-        public void sendMessage(String chatId, String html, List<Button> buttons) {}
+        public void sendMessage(String chatId, String html, List<List<Button>> rows) {}
 
         @Override
-        public void editMessage(String chatId, int messageId, String html) {}
+        public void editMessage(String chatId, int messageId, String html, List<List<Button>> rows) {}
 
         @Override
         public void answerCallback(String callbackId, String text) {}
