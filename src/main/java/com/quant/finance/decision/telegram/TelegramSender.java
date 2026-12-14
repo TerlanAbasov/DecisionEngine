@@ -68,22 +68,29 @@ public class TelegramSender {
         }
     }
 
-    public void send(String chatId, String html, List<Button> buttons) {
+    /** Sends {@code html} with {@code rows} of buttons (empty: none). */
+    public void send(String chatId, String html, List<List<Button>> rows) {
         if (!enabled()) {
             return;
         }
         String text = truncated(html);
-        executor.execute(() -> deliver(chatId, text, buttons));
+        executor.execute(() -> deliver(chatId, text, rows));
     }
 
+    /** Replaces a message's text; its buttons go away. */
     public void edit(String chatId, int messageId, String html) {
+        edit(chatId, messageId, html, List.of());
+    }
+
+    /** Replaces a message's text and buttons. */
+    public void edit(String chatId, int messageId, String html, List<List<Button>> rows) {
         if (!enabled()) {
             return;
         }
         String text = truncated(html);
         executor.execute(() -> {
             try {
-                api.editMessage(chatId, messageId, text);
+                api.editMessage(chatId, messageId, text, rows);
             } catch (Exception e) {
                 log.warn("Telegram: could not edit message {} in {}: {}", messageId, chatId, e.getMessage());
             }
@@ -113,14 +120,14 @@ public class TelegramSender {
         return allowed[0];
     }
 
-    private void deliver(String chatId, String html, List<Button> buttons) {
+    private void deliver(String chatId, String html, List<List<Button>> rows) {
         try {
-            sendWithRetry(chatId, html, buttons);
+            sendWithRetry(chatId, html, rows);
         } catch (TelegramApiRequestException e) {
             if (Integer.valueOf(400).equals(e.getErrorCode())
                     && String.valueOf(e.getApiResponse()).contains("parse")) {
                 try {
-                    api.sendMessage(chatId, Html.esc(Html.plain(html)), buttons);
+                    api.sendMessage(chatId, Html.esc(Html.plain(html)), rows);
                     return;
                 } catch (Exception again) {
                     log.warn("Telegram: message to {} refused even as plain text: {}", chatId, again.getMessage());
@@ -133,9 +140,9 @@ public class TelegramSender {
         }
     }
 
-    private void sendWithRetry(String chatId, String html, List<Button> buttons) throws Exception {
+    private void sendWithRetry(String chatId, String html, List<List<Button>> rows) throws Exception {
         try {
-            api.sendMessage(chatId, html, buttons);
+            api.sendMessage(chatId, html, rows);
         } catch (TelegramApiRequestException e) {
             Integer retryAfter =
                     e.getParameters() == null ? null : e.getParameters().getRetryAfter();
@@ -143,7 +150,7 @@ public class TelegramSender {
                 throw e;
             }
             Thread.sleep(Duration.ofSeconds(Math.min(retryAfter, MAX_RETRY_WAIT_SECONDS)));
-            api.sendMessage(chatId, html, buttons);
+            api.sendMessage(chatId, html, rows);
         }
     }
 

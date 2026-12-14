@@ -20,7 +20,7 @@ class TelegramSenderTest {
         boolean refuseHtmlOnce;
 
         @Override
-        public synchronized void sendMessage(String chatId, String html, List<Button> buttons) throws Exception {
+        public synchronized void sendMessage(String chatId, String html, List<List<Button>> rows) throws Exception {
             if (refuseHtmlOnce) {
                 refuseHtmlOnce = false;
                 throw new TelegramApiRequestException(
@@ -35,7 +35,7 @@ class TelegramSenderTest {
         }
 
         @Override
-        public void editMessage(String chatId, int messageId, String html) {}
+        public void editMessage(String chatId, int messageId, String html, List<List<Button>> rows) {}
 
         @Override
         public void answerCallback(String callbackId, String text) {}
