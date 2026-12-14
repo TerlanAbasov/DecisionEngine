@@ -14,6 +14,11 @@ public record BotReply(String html, String confirmDescription, Supplier<String> 
         return new BotReply(html, null, null, List.of());
     }
 
+    /** Nothing more to send: the command already answered (a picture, say). */
+    public static BotReply none() {
+        return new BotReply(null, null, null, List.of());
+    }
+
     /** Asks before running {@code action}; {@code description} names it in the question and in the audit log. */
     public static BotReply confirm(String description, Supplier<String> action) {
         return new BotReply("❓ " + Html.esc(description) + "?", description, action, List.of());

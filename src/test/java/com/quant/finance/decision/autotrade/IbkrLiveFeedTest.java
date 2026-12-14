@@ -136,6 +136,41 @@ class IbkrLiveFeedTest {
     }
 
     @Test
+    void aForcedTopUpRefillsTheSymbolsWindowOnItsNextReadAndShowsInTheStatus() {
+        feed.onStreamOpened();
+        read();
+        assertThat(feed.forceTopUp("MSFT")).isZero();
+
+        assertThat(feed.forceTopUp("aapl")).isEqualTo(1);
+
+        IbkrLiveFeed.WindowStatus window = feed.status().windows().get(0);
+        assertThat(window.symbol()).isEqualTo("AAPL");
+        assertThat(window.gap()).isTrue();
+        assertThat(feed.streamedTimeframes("AAPL")).containsExactly("1Min");
+        assertThat(feed.dataThrough("AAPL", Base.MIN1)).isNull();
+        read();
+        assertThat(asked).hasSize(2);
+        assertThat(feed.status().windows().get(0).gap()).isFalse();
+    }
+
+    @Test
+    void lostEventsAndResetsAreRecordedAsIncidents() {
+        feed.onStreamOpened();
+        read();
+        event("b:1", "bar", "15:00", 60);
+        event("b:5", "bar", "15:01", 61);
+        feed.onEvent(new SseParser.Event("c:1", "reset", "{\"reason\":\"restart\"}"));
+
+        ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+        verify(events, org.mockito.Mockito.atLeastOnce()).publishEvent(published.capture());
+        assertThat(published.getAllValues().stream()
+                        .filter(LiveIncident.class::isInstance)
+                        .map(e -> ((LiveIncident) e).kind()))
+                .containsExactly(LiveIncident.Kind.GAP, LiveIncident.Kind.RESET);
+        assertThat(feed.status().streaming()).isTrue();
+    }
+
+    @Test
     void withoutTheStreamEveryReadTopsUpFromTheNewestBar() {
         read();
         clock.set(Instant.parse("2026-12-07T15:01:05Z"));

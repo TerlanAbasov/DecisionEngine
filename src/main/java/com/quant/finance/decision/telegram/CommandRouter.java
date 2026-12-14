@@ -38,6 +38,8 @@ public class CommandRouter {
 
     /** Callback data of a menu button: the command to run, without the slash. */
     static final String RUN = "run:";
+    /** Callback data of ✅ under a notification: takes its buttons away. */
+    static final String ACK = "ack";
 
     private final Map<String, BotCommandSpec> commands = new LinkedHashMap<>();
     private final TelegramSender sender;
@@ -45,6 +47,7 @@ public class CommandRouter {
     private final TelegramLinkService links;
     private final ApplicationProperties properties;
     private final TelegramMenu menu;
+    private final ButtonCommands buttons;
     private final ExecutorService handlers = Executors.newFixedThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "telegram-cmd");
         thread.setDaemon(true);
@@ -57,7 +60,9 @@ public class CommandRouter {
             Confirmations confirmations,
             TelegramLinkService links,
             ApplicationProperties properties,
-            TelegramMenu menu) {
+            TelegramMenu menu,
+            ButtonCommands buttons) {
+        this.buttons = buttons;
         this.sender = sender;
         this.confirmations = confirmations;
         this.links = links;
@@ -146,6 +151,9 @@ public class CommandRouter {
                                 new Button("❌ Cancel", Confirmations.CANCEL + token))));
             }
             log.info("AUDIT user={} via=telegram /{} {}", user, spec.name(), request.args());
+            if (reply.html() == null) {
+                return null; // the command answered by itself
+            }
             return new Outgoing(chatId, reply.html(), reply.buttons());
         } finally {
             MDC.remove(UserLoggingFilter.MDC_KEY);
@@ -193,6 +201,26 @@ public class CommandRouter {
         }
         if (TelegramMenu.isMenuCallback(data)) {
             onMenu(callback, from, data);
+            return;
+        }
+        if (ButtonCommands.isToken(data)) {
+            Optional<String> command = buttons.command(data);
+            if (command.isEmpty()) {
+                sender.answerCallback(callback.getId(), "That button has expired. Send the command again.");
+                return;
+            }
+            runMenuButton(callback, from, command.get());
+            return;
+        }
+        if (ACK.equals(data)) {
+            boolean linked = links.userFor(from).isPresent();
+            sender.answerCallback(
+                    callback.getId(), linked ? "👍 Noted" : "Link your Telegram account first: /link CODE");
+            if (linked && callback.getMessage() != null) {
+                sender.clearButtons(
+                        String.valueOf(callback.getMessage().getChatId()),
+                        callback.getMessage().getMessageId());
+            }
             return;
         }
         Confirmations.Answer answer = confirmations.answer(String.valueOf(callback.getData()), from);

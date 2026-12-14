@@ -61,7 +61,7 @@ public class SignalWatchJob {
             ApplicationEventPublisher events,
             ApplicationProperties properties,
             Clock clock) {
-        this(new SignalScanner(strategies, universe, data, executor), watches, events, properties, clock);
+        this(new SignalScanner(strategies, universe, data, executor, null), watches, events, properties, clock);
     }
 
     SignalWatchJob(

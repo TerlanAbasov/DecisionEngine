@@ -59,6 +59,20 @@ public class TelegramMenu {
                         BotReply.command("▶ Turn on", "autotrade on"),
                         BotReply.command("⏸ Turn off", "autotrade off"),
                         new Button("📤 Forward a signal", PAGE + "FORWARD:0"))),
+        LIVE(
+                "📡 Live trading",
+                "Live data, pauses, charts and repairs. Pausing asks you to confirm; refills, stream restarts and"
+                        + " channel switches need ADMIN.",
+                List.of(
+                        BotReply.command("📡 Live status", "live"),
+                        BotReply.command("⏸ Paused", "pauses"),
+                        new Button("⏸ Pause a strategy", PAGE + "PAUSE_STRATEGY:0"),
+                        new Button("⏸ Pause a symbol", PAGE + "PAUSE_SYMBOL:0"),
+                        new Button("📈 Chart", PAGE + "CHART:0"),
+                        new Button("🧰 Refill bars", PAGE + "TOPUP:0"),
+                        new Button("🔄 Restart IB stream", PAGE + "RESUBSCRIBE:0"),
+                        BotReply.command("🔀 Live data: IBKR", "channel ibkr"),
+                        BotReply.command("🔀 Live data: Alpaca", "channel alpaca"))),
         SIGNALS(
                 "📈 Signals",
                 "Signals, scans and watches.",
@@ -131,7 +145,24 @@ public class TelegramMenu {
                 "📤 <b>Forward %s's signal on which symbol?</b>\nYou confirm the order before it is sent.",
                 Category.AUTO, "FORWARD", null, 24, 3),
         BACKTEST("🧪 <b>Backtest which strategy?</b>", Category.BACKTESTS, null, "BACKTEST_DAYS", 10, 2),
-        BACKTEST_DAYS("🧪 <b>Backtest %s on the universe over…</b>", Category.BACKTESTS, "BACKTEST", null, 6, 3);
+        BACKTEST_DAYS("🧪 <b>Backtest %s on the universe over…</b>", Category.BACKTESTS, "BACKTEST", null, 6, 3),
+        PAUSE_STRATEGY(
+                "⏸ <b>Pause which strategy?</b>\nAuto-trading skips it until it is resumed.",
+                Category.LIVE,
+                null,
+                null,
+                10,
+                2),
+        PAUSE_SYMBOL(
+                "⏸ <b>Pause which symbol?</b>\nAuto-trading skips it until it is resumed.",
+                Category.LIVE,
+                null,
+                null,
+                24,
+                3),
+        CHART("📈 <b>Chart which symbol?</b>", Category.LIVE, null, null, 24, 3),
+        TOPUP("🧰 <b>Refill which symbol's live bars from /bars?</b>", Category.LIVE, null, null, 24, 3),
+        RESUBSCRIBE("🔄 <b>Restart which symbol's IB stream?</b>", Category.LIVE, null, null, 24, 3);
 
         final String title;
         final Category back;
@@ -151,7 +182,7 @@ public class TelegramMenu {
 
         /** Watch and forward only make sense for strategies that produce signals: the enabled ones. */
         boolean enabledStrategiesOnly() {
-            return this == WATCH || this == WATCH_ON || this == FORWARD || this == FORWARD_ON;
+            return this == WATCH || this == WATCH_ON || this == FORWARD || this == FORWARD_ON || this == PAUSE_STRATEGY;
         }
     }
 
@@ -226,6 +257,11 @@ public class TelegramMenu {
                         .map(w -> "unwatch " + w.getStrategy() + (w.getSymbol() == null ? "" : " " + w.getSymbol()));
             case PULL -> inUniverse(key) ? Optional.of("pull " + key) : Optional.empty();
             case REMOVE -> inUniverse(key) ? Optional.of("universe_remove " + key) : Optional.empty();
+            case PAUSE_STRATEGY -> strategyAt(picker, parse(key)).map(s -> "pause strategy " + s.name());
+            case PAUSE_SYMBOL -> inUniverse(key) ? Optional.of("pause symbol " + key) : Optional.empty();
+            case CHART -> inUniverse(key) ? Optional.of("chart " + key) : Optional.empty();
+            case TOPUP -> inUniverse(key) ? Optional.of("topup " + key) : Optional.empty();
+            case RESUBSCRIBE -> inUniverse(key) ? Optional.of("resubscribe " + key) : Optional.empty();
             default -> Optional.empty();
         };
     }
@@ -301,7 +337,7 @@ public class TelegramMenu {
 
     private List<Item> items(Picker picker) {
         return switch (picker) {
-            case STRATEGY, WATCH, FORWARD, BACKTEST -> {
+            case STRATEGY, WATCH, FORWARD, BACKTEST, PAUSE_STRATEGY -> {
                 List<StrategyDto> list = strategiesFor(picker);
                 List<Item> items = new ArrayList<>();
                 for (int i = 0; i < list.size(); i++) {
@@ -316,7 +352,7 @@ public class TelegramMenu {
                                 w.getStrategy() + " · " + (w.getSymbol() == null ? "universe" : w.getSymbol()),
                                 String.valueOf(w.getId())))
                         .toList();
-            case PULL, REMOVE, FORWARD_ON -> symbols();
+            case PULL, REMOVE, FORWARD_ON, PAUSE_SYMBOL, CHART, TOPUP, RESUBSCRIBE -> symbols();
             case WATCH_ON -> {
                 List<Item> items = new ArrayList<>();
                 items.add(new Item("🌐 Whole universe", UNIVERSE_KEY));
@@ -333,9 +369,10 @@ public class TelegramMenu {
     private static String empty(Picker picker) {
         return switch (picker) {
             case STRATEGY, BACKTEST -> "No strategies.";
-            case WATCH, FORWARD -> "No enabled strategies. Enable one under 🧠 Strategies.";
+            case WATCH, FORWARD, PAUSE_STRATEGY -> "No enabled strategies. Enable one under 🧠 Strategies.";
             case UNWATCH -> "👀 Nothing is watched.";
-            case PULL, REMOVE, FORWARD_ON, WATCH_ON -> "🌐 The universe is empty.";
+            case PULL, REMOVE, FORWARD_ON, WATCH_ON, PAUSE_SYMBOL, CHART, TOPUP, RESUBSCRIBE ->
+                "🌐 The universe is empty.";
             case BACKTEST_DAYS -> "No periods.";
         };
     }

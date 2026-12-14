@@ -59,3 +59,5 @@ databaseChangeLog:
             file: changelog/tables/1.2/20261213-price-bar-source-key.yaml
     -   include:
             file: changelog/tables/1.2/20261213-market-data-settings.yaml
+    -   include:
+            file: changelog/tables/1.2/20261214-live-monitoring.yaml

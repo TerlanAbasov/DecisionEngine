@@ -53,7 +53,8 @@ class CommandRouterTest {
                 mock(com.quant.finance.decision.service.StrategyService.class),
                 mock(SignalWatchService.class),
                 mock(com.quant.finance.decision.service.UniverseService.class));
-        router = new CommandRouter(List.of(set), mock(TelegramSender.class), confirmations, links, properties, menu);
+        router = new CommandRouter(
+                List.of(set), mock(TelegramSender.class), confirmations, links, properties, menu, new ButtonCommands());
     }
 
     @AfterEach

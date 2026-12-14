@@ -52,23 +52,31 @@ class SignalScanner {
     private final UniverseService universe;
     private final LiveDataSource data;
     private final Executor executor;
+    /** Strategies and symbols to skip; null for watches, which report every flip. */
+    private final AutoTradePauses pauses;
+
     private final CheckSchedule schedule = new CheckSchedule();
 
     SignalScanner(
             StrategyService strategies,
             UniverseService universe,
             LiveDataSource data,
-            @Qualifier(ExecutorConfig.BACKTEST_EXECUTOR) Executor executor) {
+            @Qualifier(ExecutorConfig.BACKTEST_EXECUTOR) Executor executor,
+            AutoTradePauses pauses) {
         this.strategies = strategies;
         this.universe = universe;
         this.data = data;
         this.executor = executor;
+        this.pauses = pauses;
     }
 
     Result scan(AutoTradeSettings settings, Instant now) {
         Map<Timeframe, List<TradingStrategy>> byFrame = new EnumMap<>(Timeframe.class);
         Map<String, Map<String, Double>> params = new HashMap<>();
         for (TradingStrategy strategy : settings.strategiesIn(strategies).values()) {
+            if (pauses != null && pauses.strategyPaused(strategy.name())) {
+                continue;
+            }
             Timeframe frame = SignalEvaluator.liveFrame(strategies.recommendedTimeframe(strategy.name()));
             byFrame.computeIfAbsent(frame, f -> new ArrayList<>()).add(strategy);
             params.put(strategy.name(), strategies.getParams(strategy.name()));
@@ -80,6 +88,9 @@ class SignalScanner {
 
         List<CompletableFuture<Result>> perSymbol = new ArrayList<>();
         for (String symbol : settings.symbolsIn(universe)) {
+            if (pauses != null && pauses.symbolPaused(symbol)) {
+                continue;
+            }
             perSymbol.add(CompletableFuture.supplyAsync(
                     () -> scanSymbol(symbol, byFrame, params, settings.enabledSince(), now), executor));
         }

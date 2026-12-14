@@ -25,6 +25,7 @@ class TelegramMenuTest {
         assertThat(data(menu.home().rows()))
                 .containsExactly(
                         "mn:c:AUTO",
+                        "mn:c:LIVE",
                         "mn:c:SIGNALS",
                         "mn:c:STRATEGIES",
                         "mn:c:BACKTESTS",

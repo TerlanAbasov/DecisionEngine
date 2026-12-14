@@ -40,6 +40,10 @@ public class AutoTradeJob {
     private volatile boolean started;
     private final AtomicBoolean nudged = new AtomicBoolean();
     private volatile RunSummary lastRun;
+    /** The latest runs that had something to look at, oldest first (at most {@link #HISTORY}). */
+    private final java.util.Deque<RunSummary> history = new java.util.ArrayDeque<>();
+
+    static final int HISTORY = 240;
 
     AutoTradeJob(
             AutoTradeConfigService config,
@@ -118,6 +122,12 @@ public class AutoTradeJob {
                         outcome.failed(),
                         outcome.skipped());
                 log.info("Auto-trading: {}", lastRun);
+                synchronized (history) {
+                    history.addLast(lastRun);
+                    while (history.size() > HISTORY) {
+                        history.removeFirst();
+                    }
+                }
             }
         } catch (RuntimeException e) {
             log.error("Auto-trading: tick failed", e);
@@ -132,6 +142,13 @@ public class AutoTradeJob {
 
     public RunSummary lastRun() {
         return lastRun;
+    }
+
+    /** The latest runs that had something to look at, oldest first; kept in memory, so empty after a restart. */
+    public java.util.List<RunSummary> history() {
+        synchronized (history) {
+            return java.util.List.copyOf(history);
+        }
     }
 
     public int tickSeconds() {

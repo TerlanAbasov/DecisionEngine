@@ -67,6 +67,31 @@ class TelegramClientApi implements TelegramApi {
     }
 
     @Override
+    public void sendPhoto(String chatId, byte[] png, String captionHtml, List<List<Button>> rows) throws Exception {
+        org.telegram.telegrambots.meta.api.methods.send.SendPhoto.SendPhotoBuilder<?, ?> photo =
+                org.telegram.telegrambots.meta.api.methods.send.SendPhoto.builder()
+                        .chatId(chatId)
+                        .photo(new org.telegram.telegrambots.meta.api.objects.InputFile(
+                                new java.io.ByteArrayInputStream(png), "chart.png"))
+                        .caption(captionHtml)
+                        .parseMode(ParseMode.HTML);
+        InlineKeyboardMarkup keyboard = keyboard(rows);
+        if (keyboard != null) {
+            photo.replyMarkup(keyboard);
+        }
+        client.execute(photo.build());
+    }
+
+    @Override
+    public void clearButtons(String chatId, int messageId) throws Exception {
+        client.execute(org.telegram.telegrambots.meta.api.methods.updatingmessages.EditMessageReplyMarkup.builder()
+                .chatId(chatId)
+                .messageId(messageId)
+                .replyMarkup(InlineKeyboardMarkup.builder().keyboard(List.of()).build())
+                .build());
+    }
+
+    @Override
     public void answerCallback(String callbackId, String text) throws Exception {
         client.execute(AnswerCallbackQuery.builder()
                 .callbackQueryId(callbackId)
