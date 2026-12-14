@@ -8,7 +8,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.quant.finance.decision.autotrade.ExecutionEngineClient;
+import com.quant.finance.decision.client.ExecutionEngineClient;
 import feign.FeignException;
 import feign.Request;
 import feign.RetryableException;
