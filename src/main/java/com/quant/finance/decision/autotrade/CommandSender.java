@@ -1,5 +1,6 @@
 package com.quant.finance.decision.autotrade;
 
+import com.quant.finance.decision.client.ExecutionEngineClient;
 import feign.FeignException;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;

@@ -1,7 +1,8 @@
 package com.quant.finance.decision.autotrade;
 
-import com.quant.finance.decision.autotrade.ExecutionEngineClient.MarketBar;
-import com.quant.finance.decision.autotrade.ExecutionEngineClient.MarketBars;
+import com.quant.finance.decision.client.ExecutionEngineClient;
+import com.quant.finance.decision.client.ExecutionEngineClient.MarketBar;
+import com.quant.finance.decision.client.ExecutionEngineClient.MarketBars;
 import com.quant.finance.decision.strategy.BarSeries;
 import feign.FeignException;
 import java.time.Instant;

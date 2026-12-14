@@ -2,6 +2,7 @@ package com.quant.finance.decision.autotrade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.quant.finance.decision.client.ExecutionEngineClient;
 import feign.Client;
 import feign.Feign;
 import feign.FeignException;

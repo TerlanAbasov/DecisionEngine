@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.quant.finance.decision.client.ExecutionEngineClient;
 import feign.FeignException;
 import feign.Request;
 import java.nio.charset.StandardCharsets;

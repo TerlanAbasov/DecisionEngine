@@ -1,8 +1,9 @@
-package com.quant.finance.decision.autotrade;
+package com.quant.finance.decision.client;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.quant.finance.decision.auth.JwtService;
 import com.quant.finance.decision.auth.UserLoggingFilter;
+import com.quant.finance.decision.autotrade.TradeCommand;
 import feign.FeignException;
 import feign.Logger;
 import feign.Request;

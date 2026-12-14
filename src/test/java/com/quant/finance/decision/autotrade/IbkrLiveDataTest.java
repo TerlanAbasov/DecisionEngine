@@ -10,9 +10,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.quant.finance.decision.autotrade.ExecutionEngineClient.MarketBar;
-import com.quant.finance.decision.autotrade.ExecutionEngineClient.MarketBars;
-import com.quant.finance.decision.autotrade.ExecutionEngineClient.MarketPrices;
+import com.quant.finance.decision.client.ExecutionEngineClient;
+import com.quant.finance.decision.client.ExecutionEngineClient.MarketBar;
+import com.quant.finance.decision.client.ExecutionEngineClient.MarketBars;
+import com.quant.finance.decision.client.ExecutionEngineClient.MarketPrices;
 import com.quant.finance.decision.strategy.BarSeries;
 import feign.FeignException;
 import feign.Request;
