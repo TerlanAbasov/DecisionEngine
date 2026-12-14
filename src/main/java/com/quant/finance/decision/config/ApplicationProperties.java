@@ -18,6 +18,7 @@ public class ApplicationProperties {
     private final Autotrade autotrade = new Autotrade();
     private final Security security = new Security();
     private final Telegram telegram = new Telegram();
+    private final Engine engine = new Engine();
     private double defaultHistoryYears = 6.5;
     private String corsAllowedOrigins = "http://localhost:5173";
 
@@ -92,5 +93,12 @@ public class ApplicationProperties {
 
         private String dailySummaryCron = "0 30 16 * * MON-FRI";
         private String dailySummaryZone = "America/New_York";
+    }
+
+    @Setter
+    @Getter
+    public static class Engine {
+        /** systemd unit restarted / stopped by the engine commands (EngineUI and the bot's /restart, /stop). */
+        private String serviceName = "decision-engine";
     }
 }

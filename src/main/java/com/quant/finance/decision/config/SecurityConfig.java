@@ -35,7 +35,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * Stateless API security: every /api call but login needs "Authorization: Bearer &lt;jwt&gt;" from POST /api/auth/login;
- * /api/users/** additionally needs the ADMIN role. Also owns CORS for EngineUI's origins.
+ * /api/users/** and /api/engine/** additionally need the ADMIN role. Also owns CORS for EngineUI's origins.
  */
 @Configuration
 public class SecurityConfig {
@@ -65,6 +65,9 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
                         // switching channels changes what live trading's signals are computed from
                         .requestMatchers(HttpMethod.PUT, "/api/market-data/settings")
+                        .hasRole("ADMIN")
+                        // runs systemctl restart / stop on this app's unit
+                        .requestMatchers("/api/engine/**")
                         .hasRole("ADMIN")
                         .anyRequest()
                         .authenticated())
