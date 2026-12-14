@@ -1,5 +1,7 @@
 server:
   port: 8082
+  # behind the reverse proxy: take the client IP from X-Forwarded-For, trusted only from local/private addresses
+  forward-headers-strategy: native
   shutdown: graceful
 logging:
   level:

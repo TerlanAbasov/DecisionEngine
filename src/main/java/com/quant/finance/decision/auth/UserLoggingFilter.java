@@ -38,11 +38,12 @@ public class UserLoggingFilter extends OncePerRequestFilter {
             if (CHANGING_METHODS.contains(request.getMethod())) {
                 long millis = (System.nanoTime() - started) / 1_000_000;
                 log.info(
-                        "AUDIT user={} {} {} -> {} ({} ms)",
+                        "AUDIT user={} {} {} -> {} from {} ({} ms)",
                         user,
                         request.getMethod(),
                         uri(request),
                         response.getStatus(),
+                        request.getRemoteAddr(),
                         millis);
             }
             MDC.remove(MDC_KEY);
