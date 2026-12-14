@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Restart or stop this app's systemd unit (ADMIN only, see SecurityConfig). The answer goes out before the process ends. */
+/** Restart, stop or deploy this app's systemd unit (ADMIN only, see SecurityConfig). The answer goes out before the process ends. */
 @RestController
 @RequestMapping("/api/engine")
 @Slf4j
@@ -29,5 +29,16 @@ public class EngineController {
         log.info("POST /engine/stop");
         engine.stop();
         return Map.of("message", "Stopping " + engine.serviceName() + "...");
+    }
+
+    /** Starts the deploy unit (pull main, build, restart if anything changed); its output is in journalctl. */
+    @PostMapping("/deploy")
+    public Map<String, String> deploy() {
+        log.info("POST /engine/deploy");
+        engine.deploy();
+        return Map.of(
+                "message",
+                "Deploying latest main via " + engine.deployServiceName()
+                        + ": pull, build, restart if anything changed...");
     }
 }
