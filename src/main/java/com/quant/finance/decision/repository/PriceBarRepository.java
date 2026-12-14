@@ -2,6 +2,7 @@ package com.quant.finance.decision.repository;
 
 import com.quant.finance.decision.entity.PriceBarEntity;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -32,6 +33,9 @@ public interface PriceBarRepository extends JpaRepository<PriceBarEntity, Long> 
             @Param("to") Instant to);
 
     Optional<PriceBarEntity> findTopBySymbolAndSourceOrderByBarTimeDesc(String symbol, String source);
+
+    /** The rows of the given bar times, to update them in place (live bars that IB revised or sent twice). */
+    List<PriceBarEntity> findBySymbolAndSourceAndBarTimeIn(String symbol, String source, Collection<Instant> times);
 
     /**
      * Bulk delete, not the derived kind: Hibernate flushes inserts before deletes, so a derived {@code deleteBySymbol} followed by {@code saveAll} of fresh bars

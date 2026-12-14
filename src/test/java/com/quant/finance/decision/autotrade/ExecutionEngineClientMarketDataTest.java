@@ -39,6 +39,7 @@ class ExecutionEngineClientMarketDataTest {
         return Feign.builder()
                 .contract(new SpringMvcContract())
                 .client(http)
+                .encoder((object, type, template) -> template.body(json.writeValueAsString(object)))
                 .decoder(decoder)
                 .target(ExecutionEngineClient.class, "http://ee");
     }
@@ -72,13 +73,16 @@ class ExecutionEngineClientMarketDataTest {
     }
 
     @Test
-    void liveBarsAndPricesCarryTheirParameters() {
-        client(200, "{\"bars\":[]}").liveBars("MSFT", "1Day", 30, ExecutionEngineClient.MARKET_DATA_TIMEOUTS);
+    void subscriptionsArePutPerTimeframeAndPricesCarryTheirSymbols() {
+        client(200, "{}")
+                .replaceSubscriptions("1Min", new ExecutionEngineClient.SubscriptionRequest(List.of("AAPL", "MSFT")));
         client(200, "{\"source\":\"ib\",\"prices\":{\"AAPL\":201.5}}")
                 .prices("AAPL,MSFT", ExecutionEngineClient.MARKET_DATA_TIMEOUTS);
 
-        assertThat(sent.get(0).url())
-                .isEqualTo("http://ee/api/v1/market-data/live-bars?symbol=MSFT&timeframe=1Day&lookbackDays=30");
+        assertThat(sent.get(0).httpMethod()).isEqualTo(Request.HttpMethod.PUT);
+        assertThat(sent.get(0).url()).isEqualTo("http://ee/api/v1/market-data/subscriptions/1Min");
+        assertThat(new String(sent.get(0).body(), StandardCharsets.UTF_8))
+                .isEqualTo("{\"symbols\":[\"AAPL\",\"MSFT\"]}");
         assertThat(sent.get(1).url()).isEqualTo("http://ee/api/v1/market-data/prices?symbols=AAPL%2CMSFT");
     }
 

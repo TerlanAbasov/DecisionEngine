@@ -103,7 +103,8 @@ class SignalScanner {
             Instant enabledSince,
             Instant now) {
         List<Timeframe> due = byFrame.keySet().stream()
-                .filter(frame -> schedule.isDue(symbol, frame, now))
+                .filter(frame ->
+                        schedule.isDue(symbol, frame, now, data.dataThrough(symbol, SignalEvaluator.baseFor(frame))))
                 .toList();
         if (due.isEmpty()) {
             return Result.NONE;

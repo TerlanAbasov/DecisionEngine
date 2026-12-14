@@ -68,4 +68,16 @@ class CheckScheduleTest {
         assertEquals(now.plus(Duration.ofMinutes(15)), CheckSchedule.next(now, null, Timeframe.M15));
         assertEquals(now.plus(Duration.ofMinutes(15)), CheckSchedule.next(now, null, Timeframe.D1));
     }
+
+    @Test
+    void completeDataMakesItDueBeforeTheGrace() {
+        CheckSchedule schedule = new CheckSchedule();
+        Instant now = Instant.parse("2026-09-21T15:00:05Z");
+        schedule.checked("AAPL", Timeframe.M15, BAR, now); // next bar 15:00-15:15
+        Instant justAfter = Instant.parse("2026-09-21T15:15:01Z");
+
+        assertFalse(schedule.isDue("AAPL", Timeframe.M15, justAfter, null), "unknown completeness: waits the grace");
+        assertFalse(schedule.isDue("AAPL", Timeframe.M15, justAfter, Instant.parse("2026-09-21T15:14:00Z")));
+        assertTrue(schedule.isDue("AAPL", Timeframe.M15, justAfter, Instant.parse("2026-09-21T15:15:00Z")));
+    }
 }
