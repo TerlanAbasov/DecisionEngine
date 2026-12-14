@@ -36,6 +36,9 @@ public class CommandRouter {
             "🔒 Your Telegram account is not linked yet. In EngineUI open <b>Account → Telegram</b>, get a code and send "
                     + "<code>/link CODE</code> here.";
 
+    /** Callback data of a menu button: the command to run, without the slash. */
+    static final String RUN = "run:";
+
     private final Map<String, BotCommandSpec> commands = new LinkedHashMap<>();
     private final TelegramSender sender;
     private final Confirmations confirmations;
@@ -136,7 +139,7 @@ public class CommandRouter {
                                 new Button("❌ Cancel", Confirmations.CANCEL + token)));
             }
             log.info("AUDIT user={} via=telegram /{} {}", user, spec.name(), request.args());
-            return reply(chatId, reply.html());
+            return new Outgoing(chatId, reply.html(), reply.buttons());
         } finally {
             MDC.remove(UserLoggingFilter.MDC_KEY);
         }
@@ -176,6 +179,11 @@ public class CommandRouter {
 
     private void onCallback(CallbackQuery callback) {
         long from = callback.getFrom().getId();
+        String data = String.valueOf(callback.getData());
+        if (data.startsWith(RUN)) {
+            runMenuButton(callback, from, data.substring(RUN.length()));
+            return;
+        }
         Confirmations.Answer answer = confirmations.answer(String.valueOf(callback.getData()), from);
         if (answer == null) {
             return;
@@ -186,6 +194,19 @@ public class CommandRouter {
                     String.valueOf(callback.getMessage().getChatId()),
                     callback.getMessage().getMessageId(),
                     answer.html());
+        }
+    }
+
+    /** A menu button: runs its command as if {@code from} had typed it, and sends the answer (a confirmation for most) to the chat. */
+    private void runMenuButton(CallbackQuery callback, long from, String command) {
+        sender.answerCallback(callback.getId(), null);
+        if (callback.getMessage() == null) {
+            return;
+        }
+        String chatId = String.valueOf(callback.getMessage().getChatId());
+        Outgoing out = process(chatId, from, "/" + command);
+        if (out != null) {
+            sender.send(out.chatId(), out.html(), out.buttons());
         }
     }
 

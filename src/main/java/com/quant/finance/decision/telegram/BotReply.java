@@ -1,19 +1,32 @@
 package com.quant.finance.decision.telegram;
 
+import com.quant.finance.decision.telegram.TelegramApi.Button;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * What the bot answers: plain HTML, or a question with ✅ / ❌ buttons whose {@code action} runs (and returns the outcome HTML) only once confirmed.
+ * What the bot answers: plain HTML; a question with ✅ / ❌ buttons whose {@code action} runs (and returns the outcome HTML) only once
+ * confirmed; or a menu whose {@code buttons} run other commands when pressed (see {@link CommandRouter#RUN}).
  */
-public record BotReply(String html, String confirmDescription, Supplier<String> action) {
+public record BotReply(String html, String confirmDescription, Supplier<String> action, List<Button> buttons) {
 
     public static BotReply text(String html) {
-        return new BotReply(html, null, null);
+        return new BotReply(html, null, null, List.of());
     }
 
     /** Asks before running {@code action}; {@code description} names it in the question and in the audit log. */
     public static BotReply confirm(String description, Supplier<String> action) {
-        return new BotReply("❓ " + Html.esc(description) + "?", description, action);
+        return new BotReply("❓ " + Html.esc(description) + "?", description, action, List.of());
+    }
+
+    /** {@code html} with buttons; a button made by {@link #command} runs that command as if it had been typed. */
+    public static BotReply menu(String html, List<Button> buttons) {
+        return new BotReply(html, null, null, List.copyOf(buttons));
+    }
+
+    /** A menu button that runs {@code /command} for whoever presses it (with that user's link and role checks). */
+    public static Button command(String text, String command) {
+        return new Button(text, CommandRouter.RUN + command);
     }
 
     public boolean needsConfirmation() {
