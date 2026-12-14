@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -189,6 +190,58 @@ class IbkrLiveFeedTest {
         BarSeries series = read();
         assertThat(series.close[series.date.length - 2]).isEqualTo(57.5);
         verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    void aWindowThatStopsGettingBarsInRegularHoursIsReadFromBarsEvenWhileTheStreamIsUp() {
+        feed.onStreamOpened();
+        read(); // newest bar 14:59
+        clock.set(Instant.parse("2026-12-07T15:01:30Z"));
+        feed.onActivity(); // heartbeats keep coming
+        assertThat(feed.dataThrough("AAPL", Base.MIN1)).isEqualTo(at("15:00")); // 90 s behind: still trusted
+
+        clock.set(Instant.parse("2026-12-07T15:02:30Z"));
+        feed.onActivity();
+        assertThat(feed.dataThrough("AAPL", Base.MIN1)).isNull();
+        read();
+
+        assertThat(asked).hasSize(2);
+        assertThat(asked.get(1)[0]).isEqualTo("2026-12-07T14:59:00Z");
+    }
+
+    @Test
+    void outsideRegularHoursAQuietWindowIsStillTrusted() {
+        clock.set(Instant.parse("2026-12-07T22:00:30Z")); // 17:00 New York
+        ib.put(Instant.parse("2026-12-07T21:50:00Z"), new MarketBar("2026-12-07T21:50:00Z", 1, 2, 0.5, 50, 100));
+        feed.onStreamOpened();
+        read();
+        clock.advance(Duration.ofMinutes(5));
+        feed.onActivity();
+
+        read();
+
+        assertThat(asked).hasSize(1);
+        assertThat(feed.dataThrough("AAPL", Base.MIN1)).isEqualTo(Instant.parse("2026-12-07T21:51:00Z"));
+    }
+
+    @Test
+    void aFailedWriteIsRetriedWithTheNextOneSoPriceBarKeepsNoHole() {
+        when(store.load(eq("AAPL"), eq(Base.MIN1), any(), any()))
+                .thenReturn(new LiveBarStore.Cached(Map.of(at("14:59"), bar(59)), at("14:59")));
+        doThrow(new IllegalStateException("database down"))
+                .doNothing()
+                .when(store)
+                .save(eq("AAPL"), eq(Base.MIN1), any());
+        feed.onStreamOpened();
+        read();
+
+        event("b:1", "bar", "15:00", 60);
+        event("b:2", "bar", "15:01", 61);
+        event("b:3", "bar", "15:02", 62);
+
+        verify(store).save("AAPL", Base.MIN1, Map.of(at("15:00"), bar(60)));
+        verify(store).save("AAPL", Base.MIN1, Map.of(at("15:00"), bar(60), at("15:01"), bar(61)));
+        verify(store).save("AAPL", Base.MIN1, Map.of(at("15:02"), bar(62))); // 15:01 went through: only what's new
     }
 
     @Test

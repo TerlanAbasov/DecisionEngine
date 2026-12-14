@@ -9,9 +9,12 @@ import com.quant.finance.decision.strategy.BarSeries;
 import feign.FeignException;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.Iterator;
@@ -53,6 +56,14 @@ public class IbkrLiveFeed {
     static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
     /** ExecutionEngine sends a heartbeat every 15 s; this long without anything means the stream is dead. */
     static final Duration QUIET_LIMIT = Duration.ofSeconds(45);
+    /**
+     * In regular hours, a 1-minute window whose newest bar ended longer ago than this is not trusted even while the
+     * stream is up (an IB stream can freeze without an error): it is topped up from /bars before it is read.
+     */
+    static final Duration FRESH_WITHIN = Duration.ofMinutes(2);
+
+    private static final LocalTime REGULAR_OPEN = LocalTime.of(9, 30);
+    private static final LocalTime REGULAR_CLOSE = LocalTime.of(16, 0);
 
     private static final Duration RESEND_EVERY = Duration.ofSeconds(60);
     private static final Duration RECONNECT_MAX = Duration.ofSeconds(30);
@@ -166,7 +177,15 @@ public class IbkrLiveFeed {
                 }
                 keepFrom = now.minus(window.lookback);
                 coveredFrom = window.bars.coveredFrom();
-                topUp = window.needsTopUp || !isStreaming();
+                boolean behind = isBehind(key, window, now);
+                topUp = window.needsTopUp || !isStreaming() || behind;
+                if (behind && isStreaming() && !window.needsTopUp) {
+                    warnThrottled(
+                            "behind",
+                            "IBKR live bars: {} has no bar since {} although the stream is up; reading /bars",
+                            symbol,
+                            window.bars.lastBarTime());
+                }
             }
             if (coveredFrom == null) {
                 seed(key, window, keepFrom, now);
@@ -196,7 +215,11 @@ public class IbkrLiveFeed {
         }
         synchronized (window) {
             Instant last = window.bars.lastBarTime();
-            return window.needsTopUp || last == null || window.bars.coveredFrom() == null ? null : end(base, last);
+            boolean trusted = !window.needsTopUp
+                    && last != null
+                    && window.bars.coveredFrom() != null
+                    && !isBehind(new Key(symbol, base), window, clock.instant());
+            return trusted ? end(base, last) : null;
         }
     }
 
@@ -219,9 +242,9 @@ public class IbkrLiveFeed {
             window.bars.fill(fetched);
             window.bars.coveredFrom(from);
             window.persistedThrough = contiguous ? cached.newest() : null;
-            toStore = takeUnstored(window);
+            toStore = unstored(window);
         }
-        store(key, toStore);
+        store(key, window, toStore);
         log.info(
                 "IBKR live bars: {} {} seeded with {} cached and {} fetched bar(s){}",
                 key.symbol(),
@@ -258,9 +281,9 @@ public class IbkrLiveFeed {
             window.bars.fill(fetched);
             window.needsTopUp = false;
             window.topUpFrom = null;
-            toStore = takeUnstored(window);
+            toStore = unstored(window);
         }
-        store(key, toStore);
+        store(key, window, toStore);
     }
 
     /** ExecutionEngine's bars with {@code from <= time < to} that are complete by {@code to}. */
@@ -386,11 +409,11 @@ public class IbkrLiveFeed {
                 if (revised && !time.isAfter(window.persistedThrough)) {
                     toStore = Map.of(time, bar);
                 } else {
-                    toStore = takeUnstored(window);
+                    toStore = unstored(window);
                 }
             }
         }
-        store(key, toStore);
+        store(key, window, toStore);
         if (!revised) {
             events.publishEvent(new LiveBarsArrived(key.symbol(), base, time));
         }
@@ -524,25 +547,49 @@ public class IbkrLiveFeed {
 
     // ---------------------------------------------------------------- helpers
 
-    /** Bars a window holds that price_bar does not yet have; marks them stored. Call under the window's lock. */
-    private static Map<Instant, BarWindow.Bar> takeUnstored(Window window) {
-        if (window.persistedThrough == null) {
-            return Map.of();
-        }
-        Map<Instant, BarWindow.Bar> newer = window.bars.newerThan(window.persistedThrough);
-        if (!newer.isEmpty()) {
-            window.persistedThrough = ((TreeMap<Instant, BarWindow.Bar>) newer).lastKey();
-        }
-        return newer;
+    /**
+     * Bars a window holds after the newest one price_bar is known to have. Not marked stored here: only a write that
+     * succeeded moves the mark ({@link #store}), so a failed write is simply part of the next one and leaves no hole.
+     * Call under the window's lock.
+     */
+    private static Map<Instant, BarWindow.Bar> unstored(Window window) {
+        return window.persistedThrough == null ? Map.of() : window.bars.newerThan(window.persistedThrough);
     }
 
-    private void store(Key key, Map<Instant, BarWindow.Bar> bars) {
+    /** During regular hours, a 1-minute window whose newest bar is older than {@link #FRESH_WITHIN}. Under the lock. */
+    private static boolean isBehind(Key key, Window window, Instant now) {
+        if (key.base() != Base.MIN1 || !isRegularHours(now) || window.bars.coveredFrom() == null) {
+            return false;
+        }
+        Instant last = window.bars.lastBarTime();
+        return last == null || end(Base.MIN1, last).plus(FRESH_WITHIN).isBefore(now);
+    }
+
+    /** Weekdays from 09:30 to 16:00 in New York (holidays not known: a quiet holiday just reads /bars). */
+    static boolean isRegularHours(Instant now) {
+        ZonedDateTime newYork = now.atZone(NEW_YORK);
+        DayOfWeek day = newYork.getDayOfWeek();
+        LocalTime time = newYork.toLocalTime();
+        return day != DayOfWeek.SATURDAY
+                && day != DayOfWeek.SUNDAY
+                && !time.isBefore(REGULAR_OPEN)
+                && time.isBefore(REGULAR_CLOSE);
+    }
+
+    /** Writes the bars off the caller's thread; once written, price_bar is known to hold everything up to the newest. */
+    private void store(Key key, Window window, Map<Instant, BarWindow.Bar> bars) {
         if (bars.isEmpty()) {
             return;
         }
+        Instant newest = bars.keySet().stream().max(Instant::compareTo).orElseThrow();
         storeWriter.execute(() -> {
             try {
                 store.save(key.symbol(), key.base(), bars);
+                synchronized (window) {
+                    if (window.persistedThrough != null && newest.isAfter(window.persistedThrough)) {
+                        window.persistedThrough = newest;
+                    }
+                }
             } catch (RuntimeException e) {
                 log.warn(
                         "IBKR live bars: could not store {} bar(s) of {}: {}", bars.size(), key.symbol(), e.toString());
@@ -621,7 +668,7 @@ public class IbkrLiveFeed {
         boolean needsTopUp;
 
         Instant topUpFrom;
-        /** Newest bar price_bar holds for this symbol; null when this window's bars are not stored. */
+        /** Newest bar price_bar is known to hold (written successfully); null when this window's bars are not stored. */
         Instant persistedThrough;
     }
 
