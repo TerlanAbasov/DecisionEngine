@@ -6,7 +6,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** /restart and /stop: this app's systemd unit, for ADMIN accounts only and after a confirmation. */
+/** /restart, /stop and /deploy: this app's systemd unit, for ADMIN accounts only and after a confirmation. */
 @Component
 @RequiredArgsConstructor
 public class EngineCommands implements BotCommandSet {
@@ -18,7 +18,12 @@ public class EngineCommands implements BotCommandSet {
         return List.of(
                 BotCommandSpec.of("restart", "/restart", "Restart DecisionEngine (ADMIN)", this::restart),
                 BotCommandSpec.of(
-                        "stop", "/stop", "Stop DecisionEngine; start it again on the server (ADMIN)", this::stop));
+                        "stop", "/stop", "Stop DecisionEngine; start it again on the server (ADMIN)", this::stop),
+                BotCommandSpec.of(
+                        "deploy",
+                        "/deploy",
+                        "Pull main, build and restart DecisionEngine if it changed (ADMIN)",
+                        this::deploy));
     }
 
     private BotReply restart(BotRequest request) {
@@ -38,9 +43,19 @@ public class EngineCommands implements BotCommandSet {
         });
     }
 
+    private BotReply deploy(BotRequest request) {
+        requireAdmin(request);
+        return BotReply.confirm("Deploy latest main to " + engine.serviceName(), () -> {
+            engine.deploy();
+            return "🚀 Deploying latest main via " + Html.bold(engine.deployServiceName())
+                    + ": pull, build, then restart if anything changed. If it restarts, the bot is back a minute after"
+                    + " the build. Output: <code>journalctl -u " + Html.esc(engine.deployServiceName()) + "</code>";
+        });
+    }
+
     private static void requireAdmin(BotRequest request) {
         if (request.role() != Role.ADMIN) {
-            throw new IllegalStateException("Only an ADMIN account can restart or stop DecisionEngine.");
+            throw new IllegalStateException("Only an ADMIN account can restart, stop or deploy DecisionEngine.");
         }
     }
 }

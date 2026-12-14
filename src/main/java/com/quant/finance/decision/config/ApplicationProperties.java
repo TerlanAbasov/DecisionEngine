@@ -100,5 +100,7 @@ public class ApplicationProperties {
     public static class Engine {
         /** systemd unit restarted / stopped by the engine commands (EngineUI and the bot's /restart, /stop). */
         private String serviceName = "decision-engine";
+        /** Oneshot systemd unit that runs deploy.sh (pull main, build, restart); started by the deploy command. */
+        private String deployServiceName = "deploy-decision-engine";
     }
 }
