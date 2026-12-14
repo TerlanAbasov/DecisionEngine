@@ -42,6 +42,14 @@ class TelegramSenderTest {
 
         @Override
         public void setCommands(Map<String, String> commands) {}
+
+        @Override
+        public synchronized void sendPhoto(String chatId, byte[] png, String captionHtml, List<List<Button>> rows) {
+            sent.add(chatId + ":photo:" + captionHtml);
+        }
+
+        @Override
+        public void clearButtons(String chatId, int messageId) {}
     }
 
     private static ApplicationProperties properties(boolean enabled) {

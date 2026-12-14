@@ -42,6 +42,7 @@ class SignalScannerTest {
     private List<String> universeSymbols = List.of("AAPL");
     private StrategyService strategies;
     private SignalScanner scanner;
+    private final AutoTradePauses pauses = mock(AutoTradePauses.class);
 
     @BeforeEach
     void setUp() {
@@ -61,7 +62,7 @@ class SignalScannerTest {
         when(strategies.getParams(anyString())).thenReturn(Map.of());
         UniverseService universe = mock(UniverseService.class);
         when(universe.get()).thenAnswer(i -> universeSymbols);
-        scanner = new SignalScanner(strategies, universe, data(), Runnable::run);
+        scanner = new SignalScanner(strategies, universe, data(), Runnable::run, pauses);
     }
 
     private LiveDataSource data() {
@@ -167,6 +168,21 @@ class SignalScannerTest {
     }
 
     @Test
+    void pausedStrategiesAndSymbolsAreSkipped() {
+        strategy("rsi", 0, 1, Timeframe.M15);
+        strategy("macd", 0, 1, Timeframe.M15);
+        when(pauses.strategyPaused("rsi")).thenReturn(true);
+
+        assertEquals(
+                List.of("macd"), scan().flips().stream().map(Flip::strategy).toList());
+
+        when(pauses.symbolPaused("AAPL")).thenReturn(true);
+        Result paused = scan();
+        assertEquals(0, paused.flips().size());
+        assertEquals(0, paused.checked());
+    }
+
+    @Test
     void aStrategyGoingShortIsASell() {
         strategy("macd", 1, -1, Timeframe.M15);
         assertEquals(Side.SELL, scan().flips().get(0).side());
@@ -269,7 +285,8 @@ class SignalScannerTest {
                         return Map.of();
                     }
                 },
-                Runnable::run);
+                Runnable::run,
+                pauses);
         Result result = shortHistory.scan(settings(ENABLED, List.of(), List.of()), NOW);
         assertTrue(result.flips().isEmpty());
         assertEquals(0, result.errors());

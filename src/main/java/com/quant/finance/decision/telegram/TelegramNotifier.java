@@ -4,6 +4,7 @@ import static com.quant.finance.decision.telegram.Html.bold;
 import static com.quant.finance.decision.telegram.Html.code;
 import static com.quant.finance.decision.telegram.Html.esc;
 
+import com.quant.finance.decision.autotrade.LiveIncident;
 import com.quant.finance.decision.client.AlpacaCalls;
 import com.quant.finance.decision.event.Events.AlpacaErrorEvent;
 import com.quant.finance.decision.event.Events.AutoTradeCommandEvent;
@@ -13,11 +14,13 @@ import com.quant.finance.decision.event.Events.BacktestJobFinishedEvent;
 import com.quant.finance.decision.event.Events.SecurityEvent;
 import com.quant.finance.decision.event.Events.SecurityKind;
 import com.quant.finance.decision.event.Events.SignalFlipEvent;
+import com.quant.finance.decision.telegram.TelegramApi.Button;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,13 +53,20 @@ public class TelegramNotifier {
     private final Clock clock;
     private final Environment environment;
     private final Map<String, Deque<Instant>> failedLogins = new ConcurrentHashMap<>();
+    private final ButtonCommands buttons;
+
+    static final Duration BEHIND_ALERT_EVERY = Duration.ofMinutes(15);
+    static final Duration GAP_ALERT_EVERY = Duration.ofMinutes(15);
+    static final Duration STORE_ALERT_EVERY = Duration.ofMinutes(30);
 
     public TelegramNotifier(
             TelegramSender sender,
             DailyCounters counters,
             Clock clock,
             Environment environment,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ButtonCommands buttons) {
+        this.buttons = buttons;
         this.sender = sender;
         this.counters = counters;
         this.clock = clock;
@@ -78,7 +88,8 @@ public class TelegramNotifier {
                             + "). Raise the limit in EngineUI → Auto Trading if this is expected.");
             return;
         }
-        sender.notify(commandMessage(event));
+        sender.notify(
+                commandMessage(event), event.manual() ? List.of() : signalButtons(event.strategy(), event.symbol()));
         if ("FAILED".equals(event.status())) {
             sender.notifyThrottled(
                     "execution-engine-down",
@@ -174,10 +185,70 @@ public class TelegramNotifier {
     public void on(SignalFlipEvent event) {
         counters.watchedFlips.incrementAndGet();
         String side = "BUY".equals(event.side()) ? "🟢 LONG" : "🔴 SHORT";
-        sender.notify("👀 Signal: " + side + " " + bold(event.symbol()) + " @ "
-                + esc(String.format(Locale.ROOT, "%.4f", event.close()))
-                + "\n" + code(event.strategy()) + " · " + esc(event.timeframe()) + " · bar " + esc(event.barOpen())
-                + "\nForward it: " + code("/forward " + event.strategy() + " " + event.symbol()));
+        sender.notify(
+                "👀 Signal: " + side + " " + bold(event.symbol()) + " @ "
+                        + esc(String.format(Locale.ROOT, "%.4f", event.close()))
+                        + "\n" + code(event.strategy()) + " · " + esc(event.timeframe()) + " · bar "
+                        + esc(event.barOpen())
+                        + "\nForward it: " + code("/forward " + event.strategy() + " " + event.symbol()),
+                signalButtons(event.strategy(), event.symbol()));
+    }
+
+    /** Under a signal or command: ✅ (takes the buttons away), a chart, and pausing its strategy or symbol. */
+    List<List<Button>> signalButtons(String strategy, String symbol) {
+        return List.of(
+                List.of(
+                        new Button("✅ OK", CommandRouter.ACK),
+                        buttons.button("📈 Chart", "chart " + symbol + " " + strategy)),
+                List.of(
+                        buttons.button("⏸ Strategy", "pause strategy " + strategy),
+                        buttons.button("⏸ " + symbol, "pause symbol " + symbol)));
+    }
+
+    // ---- A8: live trading health
+    // -------------------------------------------------------------------------------------
+
+    @EventListener
+    public void on(LiveIncident incident) {
+        String detail = esc(incident.detail());
+        switch (incident.kind()) {
+            case STREAM_DOWN ->
+                sender.notify(
+                        "🔴 <b>Live data stream down</b>\n" + detail
+                                + "\nCheck ExecutionEngine (/streams in its bot). You hear again when it is back.",
+                        List.of(List.of(BotReply.command("📡 Live status", "live"))));
+            case STREAM_UP -> sender.notify("🟢 <b>Live data stream back</b>\n" + detail);
+            case BEHIND ->
+                sender.notifyThrottled(
+                        "live-behind",
+                        BEHIND_ALERT_EVERY,
+                        "🐢 <b>Live bars behind</b>\n" + detail + "\nSame alerts muted for "
+                                + BEHIND_ALERT_EVERY.toMinutes() + " min."
+                                + (incident.symbol() == null
+                                        ? ""
+                                        : "\nRestart its stream: " + code("/resubscribe " + incident.symbol())));
+            case GAP, RESET ->
+                sender.notifyThrottled(
+                        "live-gap",
+                        GAP_ALERT_EVERY,
+                        "🕳 <b>Live data gap</b>\n" + detail + "\nSame alerts muted for " + GAP_ALERT_EVERY.toMinutes()
+                                + " min.");
+            case STORE_FAILED ->
+                sender.notifyThrottled(
+                        "live-store",
+                        STORE_ALERT_EVERY,
+                        "💾 <b>Could not store live bars</b>\n" + detail + "\nSame alerts muted for "
+                                + STORE_ALERT_EVERY.toMinutes() + " min.");
+            case SLOW_SIGNALS -> sender.notify("⏱ <b>Signals are slow</b>\n" + detail);
+            case COMMANDS_FAILING ->
+                sender.notify("🚨 <b>Commands failing</b>\n" + detail + "\nSee " + code("/commands") + "; pause with "
+                        + code("/autotrade off") + " if needed.");
+            case REPAIR -> sender.notify("🧰 " + detail);
+            case PAUSE -> sender.notify("⏸ " + detail);
+            default -> {
+                // STALE: ExecutionEngine's own bot already reports quiet streams
+            }
+        }
     }
 
     // ---- A6: Alpaca

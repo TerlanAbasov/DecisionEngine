@@ -7,6 +7,9 @@ import com.quant.finance.decision.autotrade.AutoTradeCommandEntity;
 import com.quant.finance.decision.autotrade.AutoTradeCommandRepository;
 import com.quant.finance.decision.autotrade.AutoTradeConfigService;
 import com.quant.finance.decision.autotrade.AutoTradeSettings;
+import com.quant.finance.decision.autotrade.LiveEventEntity;
+import com.quant.finance.decision.autotrade.LiveEventLog;
+import com.quant.finance.decision.autotrade.SignalDelay;
 import com.quant.finance.decision.config.ApplicationProperties;
 import com.quant.finance.decision.data.MarketDataService;
 import com.quant.finance.decision.dto.Dtos.SymbolCoverageDto;
@@ -38,6 +41,7 @@ public class DailySummaryJob {
     private final AutoTradeConfigService autoTrade;
     private final AutoTradeCommandRepository commands;
     private final MarketDataService marketData;
+    private final LiveEventLog liveEvents;
     private final ApplicationProperties properties;
     private final Clock clock;
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
@@ -48,8 +52,10 @@ public class DailySummaryJob {
             AutoTradeConfigService autoTrade,
             AutoTradeCommandRepository commands,
             MarketDataService marketData,
+            LiveEventLog liveEvents,
             ApplicationProperties properties,
             Clock clock) {
+        this.liveEvents = liveEvents;
         this.sender = sender;
         this.counters = counters;
         this.autoTrade = autoTrade;
@@ -111,6 +117,16 @@ public class DailySummaryJob {
                     .append(')');
         }
         out.append('\n');
+        Double median = SignalDelay.median(
+                todays.stream().filter(c -> "SENT".equals(c.getStatus())).toList());
+        if (median != null) {
+            out.append("Median delay bar close → command: ")
+                    .append(esc(String.format(Locale.ROOT, "%.1f s", median)))
+                    .append('\n');
+        }
+        out.append("Live data incidents: ")
+                .append(incidents(today.atStartOfDay(zone).toInstant()))
+                .append('\n');
         out.append("Backtests: ")
                 .append(counters.jobsCompleted.get())
                 .append(" completed, ")
@@ -134,6 +150,23 @@ public class DailySummaryJob {
                     .append('\n');
         }
         return out.toString();
+    }
+
+    /** Today's live incidents by kind, or "none" ("could not be read" when the table can't be read). */
+    private String incidents(java.time.Instant since) {
+        try {
+            Map<String, Long> byKind = new TreeMap<>(liveEvents.since(since).stream()
+                    .filter(e -> !"PAUSE".equals(e.getKind()) && !"REPAIR".equals(e.getKind()))
+                    .collect(Collectors.groupingBy(LiveEventEntity::getKind, Collectors.counting())));
+            return byKind.isEmpty()
+                    ? "none"
+                    : esc(byKind.entrySet().stream()
+                            .map(e -> e.getKey().toLowerCase(Locale.ROOT) + " " + e.getValue())
+                            .collect(Collectors.joining(", ")));
+        } catch (RuntimeException e) {
+            log.warn("Telegram daily summary: live incidents could not be read: {}", e.toString());
+            return "could not be read";
+        }
     }
 
     private List<String> staleSymbols() {

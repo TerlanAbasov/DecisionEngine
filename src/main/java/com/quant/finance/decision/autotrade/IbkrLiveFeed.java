@@ -84,6 +84,8 @@ public class IbkrLiveFeed {
     private final Map<String, Instant> lastWarned = new ConcurrentHashMap<>();
 
     private volatile boolean connected;
+    private volatile Instant connectedSince;
+    private volatile Instant downSince;
     private volatile Instant lastActivity;
     private volatile String lastEventId;
     private volatile boolean resendNeeded = true;
@@ -333,10 +335,18 @@ public class IbkrLiveFeed {
             case "bar" -> onBar(event.data(), false);
             case "revised" -> onBar(event.data(), true);
             case "subscribed" -> onSubscribed(event.data());
-            case "stale" -> log.warn("IBKR live bars: ExecutionEngine is restarting a quiet stream: {}", event.data());
+            case "stale" -> {
+                log.warn("IBKR live bars: ExecutionEngine is restarting a quiet stream: {}", event.data());
+                incident(
+                        LiveIncident.Kind.STALE, symbolOf(event.data()), "ExecutionEngine restarted a quiet IB stream");
+            }
             case "reset" -> {
                 log.info("IBKR live bars: ExecutionEngine could not replay what was missed; backfilling all windows");
                 windows.values().forEach(IbkrLiveFeed::markGap);
+                incident(
+                        LiveIncident.Kind.RESET,
+                        null,
+                        "ExecutionEngine could not replay missed events; every window is filled from /bars");
             }
             default -> log.debug("IBKR live bars: ignoring event {}", event.name());
         }
@@ -345,6 +355,8 @@ public class IbkrLiveFeed {
     /** The stream answered: from now on it is trusted (while it keeps talking), and the subscriptions go out again. */
     void onStreamOpened() {
         connected = true;
+        connectedSince = clock.instant();
+        downSince = null;
         lastActivity = clock.instant();
         resendNeeded = true;
         log.info("IBKR live bars: connected to ExecutionEngine's stream (last event {})", lastEventId);
@@ -352,6 +364,9 @@ public class IbkrLiveFeed {
 
     /** The stream ended or failed. */
     void onStreamClosed() {
+        if (connected || downSince == null) {
+            downSince = clock.instant();
+        }
         connected = false;
     }
 
@@ -381,6 +396,10 @@ public class IbkrLiveFeed {
         if (!continuous) {
             log.warn("IBKR live bars: events lost between {} and {}; backfilling all windows", previous, id);
             windows.values().forEach(IbkrLiveFeed::markGap);
+            incident(
+                    LiveIncident.Kind.GAP,
+                    null,
+                    "Events lost between " + previous + " and " + id + "; every window is filled from /bars");
         }
     }
 
@@ -593,6 +612,10 @@ public class IbkrLiveFeed {
             } catch (RuntimeException e) {
                 log.warn(
                         "IBKR live bars: could not store {} bar(s) of {}: {}", bars.size(), key.symbol(), e.toString());
+                incident(
+                        LiveIncident.Kind.STORE_FAILED,
+                        key.symbol(),
+                        "Could not store " + bars.size() + " bar(s) in price_bar (retried with the next bar): " + e);
             }
         });
     }
@@ -670,6 +693,107 @@ public class IbkrLiveFeed {
         Instant topUpFrom;
         /** Newest bar price_bar is known to hold (written successfully); null when this window's bars are not stored. */
         Instant persistedThrough;
+    }
+
+    // ---------------------------------------------------------------- monitoring and repair
+
+    /** One window as monitoring shows it. */
+    public record WindowStatus(
+            String symbol,
+            String base,
+            int bars,
+            Instant coveredFrom,
+            Instant newestBar,
+            boolean gap,
+            boolean behind,
+            Instant storedThrough,
+            Instant lastRead) {}
+
+    /**
+     * The feed as monitoring shows it: whether ExecutionEngine's stream is configured and delivering, when it last
+     * spoke, and every window. {@code connectedSince} / {@code downSince}: when the stream last came up / went down.
+     */
+    public record FeedStatus(
+            boolean configured,
+            boolean streaming,
+            Instant lastActivity,
+            String lastEventId,
+            Instant connectedSince,
+            Instant downSince,
+            List<WindowStatus> windows) {}
+
+    public FeedStatus status() {
+        Instant now = clock.instant();
+        List<WindowStatus> out = new ArrayList<>();
+        windows.forEach((key, window) -> {
+            synchronized (window) {
+                out.add(new WindowStatus(
+                        key.symbol(),
+                        key.base().name(),
+                        window.bars.size(),
+                        window.bars.coveredFrom(),
+                        window.bars.lastBarTime(),
+                        window.needsTopUp,
+                        isBehind(key, window, now),
+                        window.persistedThrough,
+                        window.lastRead));
+            }
+        });
+        out.sort(java.util.Comparator.comparing(WindowStatus::symbol).thenComparing(WindowStatus::base));
+        String url = properties.getExecutionEngine().getUrl();
+        boolean configured =
+                url != null && !url.isBlank() && properties.getExecutionEngine().isLiveStream();
+        return new FeedStatus(
+                configured, isStreaming(), lastActivity, lastEventId, connectedSince, downSince, List.copyOf(out));
+    }
+
+    /**
+     * Stops trusting the symbol's windows: their next read fills them from /bars, as after a gap. Returns how many
+     * windows were marked (0: nobody reads the symbol).
+     */
+    public int forceTopUp(String symbol) {
+        int marked = 0;
+        for (Map.Entry<Key, Window> entry : windows.entrySet()) {
+            if (entry.getKey().symbol().equalsIgnoreCase(symbol)) {
+                Window window = entry.getValue();
+                synchronized (window) {
+                    if (window.bars.coveredFrom() != null) {
+                        window.needsTopUp = true;
+                        if (window.topUpFrom == null) {
+                            window.topUpFrom = window.bars.lastBarTime();
+                        }
+                        marked++;
+                    }
+                }
+            }
+        }
+        return marked;
+    }
+
+    /** The timeframes (as ExecutionEngine names them) a symbol is streamed at. */
+    public List<String> streamedTimeframes(String symbol) {
+        return windows.keySet().stream()
+                .filter(key -> key.symbol().equalsIgnoreCase(symbol))
+                .map(key -> key.base().alpacaTimeframe)
+                .distinct()
+                .toList();
+    }
+
+    private void incident(LiveIncident.Kind kind, String symbol, String detail) {
+        try {
+            events.publishEvent(new LiveIncident(kind, symbol, detail, clock.instant()));
+        } catch (RuntimeException e) {
+            log.debug("IBKR live bars: could not publish {}: {}", kind, e.toString());
+        }
+    }
+
+    private static String symbolOf(String data) {
+        try {
+            String symbol = JSON.readTree(data).path("symbol").asString();
+            return symbol == null || symbol.isBlank() ? null : symbol;
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /** Lists for tests. */

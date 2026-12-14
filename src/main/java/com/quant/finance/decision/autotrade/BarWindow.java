@@ -65,6 +65,11 @@ final class BarWindow {
         }
     }
 
+    /** How many bars are held. */
+    int size() {
+        return bars.size();
+    }
+
     /** Start of the newest bar held, or null. */
     Instant lastBarTime() {
         return bars.isEmpty() ? null : bars.lastKey();

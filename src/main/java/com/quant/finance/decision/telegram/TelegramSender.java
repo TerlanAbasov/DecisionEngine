@@ -61,6 +61,45 @@ public class TelegramSender {
         send(chatId, html, List.of());
     }
 
+    /** To the notification chat, with buttons. */
+    public void notify(String html, List<List<Button>> rows) {
+        String chatId = properties.getTelegram().getNotifyChatId();
+        if (!enabled() || chatId == null || chatId.isBlank()) {
+            return;
+        }
+        send(chatId, html, rows);
+    }
+
+    /** Sends a PNG with a caption (Telegram allows 1024 characters) and buttons. */
+    public void sendPhoto(String chatId, byte[] png, String captionHtml, List<List<Button>> rows) {
+        if (!enabled()) {
+            return;
+        }
+        String caption =
+                captionHtml.length() > 1000 ? Html.esc(Html.plain(captionHtml)).substring(0, 1000) : captionHtml;
+        executor.execute(() -> {
+            try {
+                api.sendPhoto(chatId, png, caption, rows);
+            } catch (Exception e) {
+                log.warn("Telegram: could not send a picture to {}: {}", chatId, e.getMessage());
+            }
+        });
+    }
+
+    /** Takes a message's buttons away. */
+    public void clearButtons(String chatId, int messageId) {
+        if (!enabled()) {
+            return;
+        }
+        executor.execute(() -> {
+            try {
+                api.clearButtons(chatId, messageId);
+            } catch (Exception e) {
+                log.debug("Telegram: could not clear the buttons of {} in {}: {}", messageId, chatId, e.getMessage());
+            }
+        });
+    }
+
     /** {@link #notify} at most once per {@code window} for {@code key}: for alerts that could otherwise repeat every tick. */
     public void notifyThrottled(String key, Duration window, String html) {
         if (allow(key, window)) {

@@ -61,6 +61,11 @@ public interface ExecutionEngineClient {
     @PutMapping(value = "/api/v1/market-data/subscriptions/{timeframe}", consumes = MediaType.APPLICATION_JSON_VALUE)
     void replaceSubscriptions(@PathVariable("timeframe") String timeframe, @RequestBody SubscriptionRequest request);
 
+    /** Cancels one subscribed IB stream and opens it again at once; 404 when it is not subscribed. */
+    @PostMapping("/api/v1/market-data/subscriptions/{timeframe}/{symbol}/restart")
+    Map<String, String> restartStream(
+            @PathVariable("timeframe") String timeframe, @PathVariable("symbol") String symbol);
+
     /** Whether ExecutionEngine is up and connected to the IB gateway. */
     @GetMapping("/api/v1/engine/status")
     EngineStatus engineStatus(Request.Options options);

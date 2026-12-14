@@ -1,0 +1,74 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261214-live-monitoring
+            author: Tarlan Abasov
+            comment: >
+                Live trading monitoring. live_event records what happened to live data and commands (stream down and back,
+                windows behind, gaps, slow signals, failing commands, repairs, pauses) for EngineUI's alert history; rows older
+                than 30 days are purged. auto_trade_pause holds the strategies and symbols auto-trading skips while the switch
+                stays on. Both tables are new; nothing existing changes.
+            changes:
+                -   createTable:
+                        tableName: live_event
+                        columns:
+                            -   column:
+                                    name: id
+                                    type: BIGINT
+                                    autoIncrement: true
+                                    constraints:
+                                        primaryKey: true
+                                        nullable: false
+                            -   column:
+                                    name: at
+                                    type: TIMESTAMP
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: kind
+                                    type: VARCHAR(32)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: symbol
+                                    type: VARCHAR(16)
+                            -   column:
+                                    name: detail
+                                    type: VARCHAR(500)
+                -   createIndex:
+                        tableName: live_event
+                        indexName: ix_live_event_at
+                        columns:
+                            -   column:
+                                    name: at
+                -   createTable:
+                        tableName: auto_trade_pause
+                        columns:
+                            -   column:
+                                    name: id
+                                    type: BIGINT
+                                    autoIncrement: true
+                                    constraints:
+                                        primaryKey: true
+                                        nullable: false
+                            -   column:
+                                    name: kind
+                                    type: VARCHAR(16)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: name
+                                    type: VARCHAR(255)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: paused_by
+                                    type: VARCHAR(255)
+                            -   column:
+                                    name: paused_at
+                                    type: TIMESTAMP
+                                    constraints:
+                                        nullable: false
+                -   addUniqueConstraint:
+                        tableName: auto_trade_pause
+                        columnNames: kind, name
+                        constraintName: uk_auto_trade_pause_kind_name

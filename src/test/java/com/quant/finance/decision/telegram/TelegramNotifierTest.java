@@ -3,6 +3,7 @@ package com.quant.finance.decision.telegram;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -10,12 +11,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.quant.finance.decision.autotrade.LiveIncident;
 import com.quant.finance.decision.event.Events.AutoTradeCommandEvent;
 import com.quant.finance.decision.event.Events.BacktestJobFinishedEvent;
 import com.quant.finance.decision.event.Events.SecurityEvent;
 import com.quant.finance.decision.event.Events.SecurityKind;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
@@ -26,11 +29,48 @@ class TelegramNotifierTest {
     private final MutableClock clock = new MutableClock(Instant.EPOCH);
     private final DailyCounters counters = new DailyCounters();
     private final TelegramNotifier notifier =
-            new TelegramNotifier(sender, counters, clock, mock(Environment.class), event -> {});
+            new TelegramNotifier(sender, counters, clock, mock(Environment.class), event -> {}, new ButtonCommands());
 
     private static AutoTradeCommandEvent command(String status, boolean manual) {
         return new AutoTradeCommandEvent(
                 "rsi_ma_cross", "AAPL", "MIN15", "BUY", 10, "LMT", 187.5, status, "ok <fine>", manual, "alice");
+    }
+
+    private static LiveIncident incident(LiveIncident.Kind kind, String symbol) {
+        return new LiveIncident(kind, symbol, "detail <x>", Instant.EPOCH);
+    }
+
+    @Test
+    void autoTradeCommandsGetButtonsToAcknowledgeChartAndPauseButManualForwardsDoNot() {
+        notifier.on(command("SENT", false));
+        notifier.on(command("SENT", true));
+
+        verify(sender)
+                .notify(
+                        contains("Auto-trading"),
+                        eq(List.of(
+                                List.of(
+                                        new TelegramApi.Button("✅ OK", CommandRouter.ACK),
+                                        new TelegramApi.Button("📈 Chart", "run:chart AAPL rsi_ma_cross")),
+                                List.of(
+                                        new TelegramApi.Button("⏸ Strategy", "run:pause strategy rsi_ma_cross"),
+                                        new TelegramApi.Button("⏸ AAPL", "run:pause symbol AAPL")))));
+        verify(sender).notify(contains("Manual forward"), eq(List.of()));
+    }
+
+    @Test
+    void streamDownAndBackAreAlwaysSentWhileBehindAndGapsAreThrottled() {
+        notifier.on(incident(LiveIncident.Kind.STREAM_DOWN, null));
+        notifier.on(incident(LiveIncident.Kind.STREAM_UP, null));
+        notifier.on(incident(LiveIncident.Kind.BEHIND, "AAPL"));
+        notifier.on(incident(LiveIncident.Kind.RESET, null));
+        notifier.on(incident(LiveIncident.Kind.STALE, "AAPL"));
+
+        verify(sender).notify(contains("Live data stream down"), any());
+        verify(sender).notify(contains("Live data stream back"));
+        verify(sender).notifyThrottled(eq("live-behind"), any(), contains("/resubscribe AAPL"));
+        verify(sender).notifyThrottled(eq("live-gap"), any(), contains("detail &lt;x&gt;"));
+        verify(sender, never()).notifyThrottled(eq("live-stale"), any(), anyString());
     }
 
     @Test
@@ -48,7 +88,7 @@ class TelegramNotifierTest {
     void failedCommandAlsoRaisesTheThrottledExecutionEngineAlert() {
         notifier.on(command("FAILED", false));
 
-        verify(sender).notify(contains("❗"));
+        verify(sender).notify(contains("❗"), argThat(rows -> rows.size() == 2));
         verify(sender)
                 .notifyThrottled(
                         eq("execution-engine-down"),
