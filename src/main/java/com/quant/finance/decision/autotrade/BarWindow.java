@@ -8,7 +8,9 @@ import java.util.TreeMap;
 
 /**
  * A sliding window of one symbol's bars that is topped up instead of re-downloaded: the first call fetches the
- * whole lookback, later calls only what is newer than the last cached bar. Not thread-safe; callers synchronise.
+ * whole lookback, later calls only what is newer than the last cached bar ({@link #update}, Alpaca). A pushed feed
+ * fills it bar by bar instead ({@link #put}, {@link #fill}, {@link #series}; IBKR). Not thread-safe; callers
+ * synchronise.
  */
 final class BarWindow {
 
@@ -42,7 +44,51 @@ final class BarWindow {
         return toSeries(symbol);
     }
 
+    /** A bar that arrived (closed, or a correction of one): it replaces whatever was held for that time. */
+    void put(Instant time, Bar bar) {
+        bars.put(time, bar);
+    }
+
+    /** Bars fetched to fill a range; a bar already held (pushed, so at least as new) is kept. */
+    void fill(Map<Instant, Bar> fetched) {
+        fetched.forEach(bars::putIfAbsent);
+    }
+
+    /** The earliest instant the window has been filled from; null before the first fill. */
+    Instant coveredFrom() {
+        return coveredFrom;
+    }
+
+    void coveredFrom(Instant from) {
+        if (coveredFrom == null || from.isBefore(coveredFrom)) {
+            coveredFrom = from;
+        }
+    }
+
+    /** Start of the newest bar held, or null. */
+    Instant lastBarTime() {
+        return bars.isEmpty() ? null : bars.lastKey();
+    }
+
+    /** The bars after {@code after} (all of them for null), oldest first. */
+    Map<Instant, Bar> newerThan(Instant after) {
+        return new TreeMap<>(after == null ? bars : bars.tailMap(after, false));
+    }
+
+    /** Drops what is older than {@code keepFrom} and returns the bars from {@code from} on, without fetching. */
+    BarSeries series(String symbol, Instant from, Instant keepFrom) {
+        bars.headMap(keepFrom).clear();
+        if (coveredFrom != null && coveredFrom.isBefore(keepFrom)) {
+            coveredFrom = keepFrom;
+        }
+        return toSeries(symbol, bars.tailMap(from, true));
+    }
+
     private BarSeries toSeries(String symbol) {
+        return toSeries(symbol, bars);
+    }
+
+    private static BarSeries toSeries(String symbol, Map<Instant, Bar> bars) {
         int barCount = bars.size();
         Instant[] date = new Instant[barCount];
         double[] open = new double[barCount];

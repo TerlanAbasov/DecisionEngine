@@ -8,6 +8,8 @@ import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -24,6 +26,8 @@ public class AutoTradeJob {
 
     private static final int MIN_TICK_SECONDS = 5;
     private static final Duration START_DELAY = Duration.ofSeconds(15);
+    /** Bars of many symbols close together: one tick a moment later covers them all. */
+    static final Duration NUDGE_DELAY = Duration.ofSeconds(1);
 
     private final AutoTradeConfigService config;
     private final SignalScanner scanner;
@@ -33,6 +37,8 @@ public class AutoTradeJob {
     private final ObservationRegistry observations;
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     private volatile boolean running;
+    private volatile boolean started;
+    private final AtomicBoolean nudged = new AtomicBoolean();
     private volatile RunSummary lastRun;
 
     AutoTradeJob(
@@ -59,7 +65,24 @@ public class AutoTradeJob {
         int tickSeconds = tickSeconds();
         scheduler.scheduleWithFixedDelay(
                 this::tick, clock.instant().plus(START_DELAY), Duration.ofSeconds(tickSeconds));
+        started = true;
         log.info("Auto-trading: checking every {} s while switched on", tickSeconds);
+    }
+
+    /** A live bar arrived: check soon rather than at the next tick (the schedule decides what is actually due). */
+    @EventListener
+    void onBarsArrived(LiveBarsArrived event) {
+        if (started && nudged.compareAndSet(false, true)) {
+            scheduler
+                    .getScheduledExecutor()
+                    .schedule(
+                            () -> {
+                                nudged.set(false);
+                                tick();
+                            },
+                            NUDGE_DELAY.toMillis(),
+                            TimeUnit.MILLISECONDS);
+        }
     }
 
     @PreDestroy

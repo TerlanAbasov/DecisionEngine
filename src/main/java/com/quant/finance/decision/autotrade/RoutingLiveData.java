@@ -3,6 +3,7 @@ package com.quant.finance.decision.autotrade;
 import com.quant.finance.decision.data.MarketDataChannel;
 import com.quant.finance.decision.data.MarketDataSettingsService;
 import com.quant.finance.decision.strategy.BarSeries;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
 import org.springframework.context.annotation.Primary;
@@ -26,6 +27,11 @@ public class RoutingLiveData implements LiveDataSource {
     @Override
     public BarSeries bars(String symbol, Base base, int lookbackDays) {
         return active().bars(symbol, base, lookbackDays);
+    }
+
+    @Override
+    public Instant dataThrough(String symbol, Base base) {
+        return active().dataThrough(symbol, base);
     }
 
     @Override

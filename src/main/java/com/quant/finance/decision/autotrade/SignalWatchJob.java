@@ -17,6 +17,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -46,6 +48,8 @@ public class SignalWatchJob {
     private final Map<String, Instant> reported = new ConcurrentHashMap<>();
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     private volatile Instant since;
+    private volatile boolean started;
+    private final AtomicBoolean nudged = new AtomicBoolean();
 
     @Autowired
     SignalWatchJob(
@@ -85,7 +89,24 @@ public class SignalWatchJob {
         scheduler.initialize();
         int seconds = Math.max(5, properties.getAutotrade().getTickSeconds());
         scheduler.scheduleWithFixedDelay(this::tick, clock.instant().plus(START_DELAY), Duration.ofSeconds(seconds));
+        started = true;
         log.info("Signal watch: checking watched strategies every {} s", seconds);
+    }
+
+    /** A live bar arrived: check soon rather than at the next tick (the schedule decides what is actually due). */
+    @EventListener
+    void onBarsArrived(LiveBarsArrived event) {
+        if (started && nudged.compareAndSet(false, true)) {
+            scheduler
+                    .getScheduledExecutor()
+                    .schedule(
+                            () -> {
+                                nudged.set(false);
+                                tick();
+                            },
+                            AutoTradeJob.NUDGE_DELAY.toMillis(),
+                            TimeUnit.MILLISECONDS);
+        }
     }
 
     @PreDestroy

@@ -20,7 +20,9 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -52,13 +54,12 @@ public interface ExecutionEngineClient {
             @RequestParam("to") String to,
             Request.Options options);
 
-    /** IB live bars over the last lookbackDays, from a stream ExecutionEngine keeps open; the newest may be forming. */
-    @GetMapping("/api/v1/market-data/live-bars")
-    MarketBars liveBars(
-            @RequestParam("symbol") String symbol,
-            @RequestParam("timeframe") String timeframe,
-            @RequestParam("lookbackDays") int lookbackDays,
-            Request.Options options);
+    /**
+     * Replaces the symbols ExecutionEngine streams at {@code timeframe} (1Min or 1Day); their closed bars arrive on
+     * {@code /api/v1/market-data/stream}. The list lapses when no client is on the stream for a few minutes.
+     */
+    @PutMapping(value = "/api/v1/market-data/subscriptions/{timeframe}", consumes = MediaType.APPLICATION_JSON_VALUE)
+    void replaceSubscriptions(@PathVariable("timeframe") String timeframe, @RequestBody SubscriptionRequest request);
 
     /** Whether ExecutionEngine is up and connected to the IB gateway. */
     @GetMapping("/api/v1/engine/status")
@@ -75,6 +76,9 @@ public interface ExecutionEngineClient {
     record MarketBar(String time, double open, double high, double low, double close, double volume) {}
 
     record MarketPrices(String source, Map<String, Double> prices) {}
+
+    /** The symbols to stream at one timeframe. */
+    record SubscriptionRequest(List<String> symbols) {}
 
     /** The part of ExecutionEngine's status DecisionEngine reads; {@code connected}: to the IB gateway. */
     @JsonIgnoreProperties(ignoreUnknown = true)

@@ -52,6 +52,10 @@ public class ApplicationProperties {
         private String url;
         /** Days of 1Min IBKR history asked for per call; must not exceed ExecutionEngine's market-data.max-intraday-days-per-call. */
         private int intradayDaysPerCall = 10;
+        /** Take IBKR live bars from ExecutionEngine's event stream; off: every read pulls what is new from /bars. */
+        private boolean liveStream = true;
+        /** An IBKR live window nobody read for this long is dropped, and its stream with it. */
+        private int liveIdleMinutes = 30;
     }
 
     @Setter
