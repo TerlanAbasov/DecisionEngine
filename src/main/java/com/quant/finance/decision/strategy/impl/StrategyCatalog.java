@@ -4,8 +4,8 @@ import com.quant.finance.decision.strategy.TradingStrategy;
 import java.util.List;
 
 /**
- * The registry of all built-in single-asset strategies (56: 50 kept by backtest Sharpe ranking, 3 restored on request despite low ranking,
- * plus WaveTrend, Support/Resistance Bounce and RSI-vs-its-MA cross); Pairs is separate.
+ * The registry of all built-in single-asset strategies (59: 50 kept by backtest Sharpe ranking, 3 restored on request despite low ranking,
+ * WaveTrend, Support/Resistance Bounce and RSI-vs-its-MA cross, plus 3 intraday ones for leveraged ETF pairs); Pairs is separate.
  */
 public final class StrategyCatalog {
     private StrategyCatalog() {}
@@ -76,6 +76,10 @@ public final class StrategyCatalog {
                 new IchimokuCloud(),
                 new ConnorsRsi(),
                 new KamaTrend(),
-                new ChoppinessTrend());
+                new ChoppinessTrend(),
+                // intraday (3): seeded disabled, run through the leveraged intraday backtest
+                new OpeningRangeBreakout(),
+                new NoiseBoundaryMomentum(),
+                new LastHalfHourMomentum());
     }
 }
