@@ -45,7 +45,15 @@ public class StrategyService {
             "pattern",
             "M15",
             "seasonal",
-            "D1");
+            "D1",
+            "intraday",
+            "M5");
+
+    /**
+     * Categories seeded disabled: auto-trading with no strategy names trades every enabled strategy, and these are meant to be run
+     * through the leveraged intraday backtest first.
+     */
+    private static final Set<String> SEEDED_DISABLED_CATEGORIES = Set.of("intraday");
 
     /** Categories that are not day-trading strategies (calendar / multi-day effects). */
     private static final Set<String> NON_INTRADAY_CATEGORIES = Set.of("seasonal");
@@ -83,7 +91,7 @@ public class StrategyService {
                 config.setCategory(strategy.category());
                 config.setDirection(strategy.direction());
                 config.setDescription(strategy.description());
-                config.setEnabled(true);
+                config.setEnabled(!SEEDED_DISABLED_CATEGORIES.contains(strategy.category()));
                 config.setRecommendedTimeframe(defaultTimeframe(strategy.category()));
                 config.setIntraday(defaultIntraday(strategy.category()));
                 repo.save(config);
