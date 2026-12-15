@@ -106,5 +106,7 @@ public class ApplicationProperties {
         private String serviceName = "decision-engine";
         /** Oneshot systemd unit that runs deploy.sh (pull main, build, restart); started by the deploy command. */
         private String deployServiceName = "deploy-decision-engine";
+        /** Oneshot systemd unit that deploys EngineUI (pull main, build, publish); EngineUI has no backend to start it. */
+        private String uiDeployServiceName = "deploy-engineui";
     }
 }
