@@ -162,6 +162,30 @@ public final class Dtos {
             Double takeProfitPct) {}
 
     /**
+     * Runs one strategy on {@code signalSymbol} and trades {@code longSymbol} for positive positions and {@code shortSymbol} (an inverse ETF,
+     * bought, never sold short) for negative ones, e.g. QQQ -> TQQQ/SQQQ. {@code params} override the strategy's stored parameters.
+     * {@code intradayOnly} (default true) holds nothing overnight and closes {@code flatBeforeCloseMinutes} (default 5) before the close.
+     */
+    public record LeveragedRequest(
+            String strategyName,
+            String signalSymbol,
+            String longSymbol,
+            String shortSymbol,
+            Map<String, Double> params,
+            LocalDate start,
+            LocalDate end,
+            Double capital,
+            Double commissionBps,
+            Double slippageBps,
+            String timeframe,
+            Integer execLag,
+            Double positionSize,
+            Double stopLossPct,
+            Double takeProfitPct,
+            Boolean intradayOnly,
+            Integer flatBeforeCloseMinutes) {}
+
+    /**
      * Blends several strategies into one daily-rebalanced portfolio; {@code strategyNames} null/empty means all enabled.
      * {@code weighting} is "config" (stored weights), "equal", or "sharpe" (weight ∝ max(0, standalone Sharpe)).
      */
@@ -332,7 +356,7 @@ public final class Dtos {
 
     /**
      * A backtest running (or finished) in the background; {@code percent} is the weighted progress over all steps.
-     * {@code result} appears once COMPLETED: a BacktestResultDto (RUN / PAIRS), a list of LeaderboardEntryDto (RUN_ALL) or an EnsembleResultDto (ENSEMBLE).
+     * {@code result} appears once COMPLETED: a BacktestResultDto (RUN / PAIRS / LEVERAGED), a list of LeaderboardEntryDto (RUN_ALL) or an EnsembleResultDto (ENSEMBLE).
      */
     public record JobDto(
             String id,

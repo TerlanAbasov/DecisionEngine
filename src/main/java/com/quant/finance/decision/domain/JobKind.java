@@ -4,5 +4,6 @@ public enum JobKind {
     RUN,
     RUN_ALL,
     PAIRS,
+    LEVERAGED,
     ENSEMBLE
 }
