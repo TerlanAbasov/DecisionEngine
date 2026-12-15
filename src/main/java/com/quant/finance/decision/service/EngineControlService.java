@@ -19,10 +19,11 @@ import org.springframework.stereotype.Service;
 /**
  * Restarts and stops this app's systemd unit (application.engine.service-name, default decision-engine), and deploys by
  * starting the oneshot unit application.engine.deploy-service-name (default deploy-decision-engine), which runs deploy.sh
- * outside this process. There is no start: once this app is stopped nothing in it can answer. Needs a passwordless
- * sudoers rule for the service user, in /etc/sudoers.d/decision-engine:
+ * outside this process. EngineUI has no backend of its own, so its deploy unit (application.engine.ui-deploy-service-name,
+ * default deploy-engineui) is started from here too. There is no start: once this app is stopped nothing in it can answer.
+ * Needs a passwordless sudoers rule for the service user, in /etc/sudoers.d/decision-engine:
  * {@code app ALL=(root) NOPASSWD: /usr/bin/systemctl restart decision-engine, /usr/bin/systemctl stop decision-engine,
- * /usr/bin/systemctl start --no-block deploy-decision-engine}.
+ * /usr/bin/systemctl start --no-block deploy-decision-engine, /usr/bin/systemctl start --no-block deploy-engineui}.
  * Each call runs in the background: restart and stop end this process, so the caller is answered before systemctl runs.
  * A deploy is watched until it ends; if it fails, Telegram is told, with the end of its log (readable when the service
  * user is in the systemd-journal group).
@@ -32,7 +33,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class EngineControlService {
 
-    private static final Duration DEPLOY_POLL = Duration.ofSeconds(5);
     private static final Duration DEPLOY_TIMEOUT = Duration.ofMinutes(40);
     private static final int LOG_LINES = 15;
     private static final int LOG_MAX_CHARS = 3000;
@@ -40,12 +40,19 @@ public class EngineControlService {
     private final ApplicationProperties properties;
     private final TelegramSender telegram;
 
+    /** How often a running deploy unit is checked; shorter in tests. */
+    Duration deployPoll = Duration.ofSeconds(5);
+
     public String serviceName() {
         return properties.getEngine().getServiceName();
     }
 
     public String deployServiceName() {
         return properties.getEngine().getDeployServiceName();
+    }
+
+    public String uiDeployServiceName() {
+        return properties.getEngine().getUiDeployServiceName();
     }
 
     public void restart() {
@@ -63,10 +70,26 @@ public class EngineControlService {
      */
     public void deploy() {
         String unit = deployServiceName();
-        background("deploy", () -> deploy(unit));
+        background("deploy", () -> deployAndWatch(unit, null));
     }
 
-    private void deploy(String unit) throws IOException, InterruptedException {
+    /**
+     * Starts EngineUI's deploy unit (pull main, build, publish the static files) and watches it like {@link #deploy()}. This process
+     * keeps running, so a success is reported to Telegram as well as a failure.
+     */
+    public void deployUi() {
+        String unit = uiDeployServiceName();
+        background(
+                "deploy-ui",
+                () -> deployAndWatch(unit, "✅ <b>EngineUI deployed</b> from latest main (" + Html.esc(unit) + ")."));
+    }
+
+    /**
+     * Starts {@code unit} and waits for it to finish. A failure or a timeout goes to Telegram with the end of the log; a success sends
+     * {@code successMessage}, or is only logged when it is null (a DecisionEngine deploy that changed something restarts this
+     * process, so finishing at all means nothing was new).
+     */
+    void deployAndWatch(String unit, String successMessage) throws IOException, InterruptedException {
         String before = show(unit, "InvocationID");
         Exec start = systemctl("start", "--no-block", unit);
         if (start.exitCode() != 0) {
@@ -79,7 +102,7 @@ public class EngineControlService {
         }
         Instant deadline = Instant.now().plus(DEPLOY_TIMEOUT);
         while (Instant.now().isBefore(deadline)) {
-            Thread.sleep(DEPLOY_POLL.toMillis());
+            Thread.sleep(deployPoll.toMillis());
             String invocation = show(unit, "InvocationID");
             String state = show(unit, "ActiveState");
             if (invocation.isEmpty()
@@ -90,7 +113,12 @@ public class EngineControlService {
             }
             String result = show(unit, "Result");
             if ("success".equals(result)) {
-                log.info("{} finished without restarting this app: no new changes on main", unit);
+                if (successMessage == null) {
+                    log.info("{} finished without restarting this app: no new changes on main", unit);
+                } else {
+                    log.info("{} finished successfully", unit);
+                    telegram.notify(successMessage);
+                }
             } else {
                 notifyDeployFailed(
                         unit,
@@ -161,7 +189,8 @@ public class EngineControlService {
         return result;
     }
 
-    private static Exec exec(List<String> command) throws IOException, InterruptedException {
+    /** Runs a command and returns its exit code and output; overridden in tests. */
+    Exec exec(List<String> command) throws IOException, InterruptedException {
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         String output;
         try (InputStream in = process.getInputStream()) {
@@ -170,7 +199,7 @@ public class EngineControlService {
         return new Exec(process.waitFor(), output);
     }
 
-    private record Exec(int exitCode, String output) {}
+    record Exec(int exitCode, String output) {}
 
     private interface Task {
         void run() throws IOException, InterruptedException;
@@ -196,6 +225,8 @@ public class EngineControlService {
                         log.error("systemctl {} could not run", name, e);
                         if ("deploy".equals(name)) {
                             notifyDeployFailed(deployServiceName(), "could not be started: " + e.getMessage(), "");
+                        } else if ("deploy-ui".equals(name)) {
+                            notifyDeployFailed(uiDeployServiceName(), "could not be started: " + e.getMessage(), "");
                         }
                     }
                 },

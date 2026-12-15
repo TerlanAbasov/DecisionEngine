@@ -8,7 +8,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Restart, stop or deploy this app's systemd unit (ADMIN only, see SecurityConfig). The answer goes out before the process ends. */
+/**
+ * Restart, stop or deploy this app's systemd unit, or deploy EngineUI (ADMIN only, see SecurityConfig). The answer goes out before the
+ * process ends.
+ */
 @RestController
 @RequestMapping("/api/engine")
 @Slf4j
@@ -40,5 +43,16 @@ public class EngineController {
                 "message",
                 "Deploying latest main via " + engine.deployServiceName()
                         + ": pull, build, restart if anything changed...");
+    }
+
+    /** Starts EngineUI's deploy unit (pull main, build, publish); Telegram is told when it ends. */
+    @PostMapping("/deploy-ui")
+    public Map<String, String> deployUi() {
+        log.info("POST /engine/deploy-ui");
+        engine.deployUi();
+        return Map.of(
+                "message",
+                "Deploying EngineUI's latest main via " + engine.uiDeployServiceName()
+                        + ". Telegram is told when it finishes; reload the page then.");
     }
 }
