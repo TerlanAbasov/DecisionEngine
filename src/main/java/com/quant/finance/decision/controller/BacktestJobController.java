@@ -4,6 +4,7 @@ import com.quant.finance.decision.domain.JobKind;
 import com.quant.finance.decision.dto.Dtos.BacktestRequest;
 import com.quant.finance.decision.dto.Dtos.EnsembleRequest;
 import com.quant.finance.decision.dto.Dtos.JobDto;
+import com.quant.finance.decision.dto.Dtos.LeveragedRequest;
 import com.quant.finance.decision.dto.Dtos.PairsRequest;
 import com.quant.finance.decision.job.BacktestJobService;
 import com.quant.finance.decision.service.BacktestService;
@@ -73,6 +74,28 @@ public class BacktestJobController {
                         + request.symbolB().toUpperCase(Locale.ROOT) + tf(request.timeframe()),
                 request,
                 p -> backtests.runPairs(request, p)));
+    }
+
+    @PostMapping("/leveraged")
+    public ResponseEntity<JobDto> leveraged(@RequestBody LeveragedRequest request) {
+        requireLeveraged(request);
+        return started(jobs.submit(
+                JobKind.LEVERAGED,
+                request.strategyName() + " " + request.signalSymbol().toUpperCase(Locale.ROOT) + " -> "
+                        + request.longSymbol().toUpperCase(Locale.ROOT) + "/"
+                        + request.shortSymbol().toUpperCase(Locale.ROOT) + tf(request.timeframe()),
+                request,
+                p -> backtests.runLeveraged(request, p)));
+    }
+
+    /** Shared by the synchronous and the job endpoint. */
+    static void requireLeveraged(LeveragedRequest request) {
+        if (blank(request.strategyName())
+                || blank(request.signalSymbol())
+                || blank(request.longSymbol())
+                || blank(request.shortSymbol())) {
+            throw new IllegalArgumentException("strategyName, signalSymbol, longSymbol and shortSymbol are required");
+        }
     }
 
     @PostMapping("/ensemble")

@@ -5,6 +5,7 @@ import com.quant.finance.decision.dto.Dtos.BacktestResultDto;
 import com.quant.finance.decision.dto.Dtos.EnsembleRequest;
 import com.quant.finance.decision.dto.Dtos.EnsembleResultDto;
 import com.quant.finance.decision.dto.Dtos.LeaderboardEntryDto;
+import com.quant.finance.decision.dto.Dtos.LeveragedRequest;
 import com.quant.finance.decision.dto.Dtos.PairsRequest;
 import com.quant.finance.decision.dto.Dtos.PruneResultDto;
 import com.quant.finance.decision.dto.Dtos.TimeframeDto;
@@ -84,6 +85,21 @@ public class BacktestController {
                 request.end(),
                 request.timeframe());
         return service.runPairs(request);
+    }
+
+    @PostMapping("/leveraged")
+    public BacktestResultDto leveraged(@RequestBody LeveragedRequest request) {
+        BacktestJobController.requireLeveraged(request);
+        log.info(
+                "POST /backtests/leveraged — {} {} -> {}/{} {}..{} tf={}",
+                request.strategyName(),
+                request.signalSymbol(),
+                request.longSymbol(),
+                request.shortSymbol(),
+                request.start(),
+                request.end(),
+                request.timeframe());
+        return service.runLeveraged(request);
     }
 
     @PostMapping("/ensemble")

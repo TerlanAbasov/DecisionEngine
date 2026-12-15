@@ -7,6 +7,7 @@ import com.quant.finance.decision.domain.JobKind;
 import com.quant.finance.decision.dto.Dtos.BacktestRequest;
 import com.quant.finance.decision.dto.Dtos.BacktestResultDto;
 import com.quant.finance.decision.dto.Dtos.LeaderboardEntryDto;
+import com.quant.finance.decision.dto.Dtos.LeveragedRequest;
 import com.quant.finance.decision.dto.Dtos.PairsRequest;
 import com.quant.finance.decision.dto.Dtos.PruneResultDto;
 import com.quant.finance.decision.dto.Dtos.SymbolResultDto;
@@ -651,6 +652,100 @@ public class BacktestService {
                 "Backtest: pairs {}/{} done in {} ms — run #{} {}",
                 request.symbolA(),
                 request.symbolB(),
+                System.currentTimeMillis() - startMillis,
+                dto.runId(),
+                formatMetrics(output.metrics));
+        return dto;
+    }
+
+    public BacktestResultDto runLeveraged(LeveragedRequest request) {
+        return runLeveraged(request, new JobProgress(JobKind.LEVERAGED));
+    }
+
+    /** Frames whose buckets start on 09:30 New York: anything an hour or wider would blend premarket bars into the open. */
+    private static final Set<Timeframe> INTRADAY_FRAMES =
+            Set.of(Timeframe.NATIVE, Timeframe.M5, Timeframe.M15, Timeframe.M30);
+
+    /** One strategy on a signal symbol, traded through a long ETF and an inverse ETF (e.g. QQQ -> TQQQ / SQQQ). */
+    @Transactional
+    public BacktestResultDto runLeveraged(LeveragedRequest request, JobProgress progress) {
+        progress.begin(Step.PREPARE, 1, "Preparing the leveraged run");
+        String signalSymbol = request.signalSymbol().trim().toUpperCase(Locale.ROOT);
+        String longSymbol = request.longSymbol().trim().toUpperCase(Locale.ROOT);
+        String shortSymbol = request.shortSymbol().trim().toUpperCase(Locale.ROOT);
+        boolean intradayOnly = request.intradayOnly() == null || request.intradayOnly();
+        Timeframe frame = Timeframe.from(request.timeframe());
+        if (intradayOnly && !INTRADAY_FRAMES.contains(frame)) {
+            throw new IllegalArgumentException(
+                    "An intraday-only run needs Native, 5, 15 or 30 minute bars, not " + frame.label);
+        }
+        BacktestConfig.Builder builder = BacktestConfig.builder()
+                .capital(request.capital() != null ? request.capital() : 100_000)
+                .commissionBps(request.commissionBps() != null ? request.commissionBps() : 1.0)
+                .slippageBps(request.slippageBps() != null ? request.slippageBps() : 2.0)
+                .allowShort(true)
+                .timeframe(frame)
+                .intradayOnly(intradayOnly);
+        if (request.flatBeforeCloseMinutes() != null) {
+            builder.flatBeforeCloseMinutes(request.flatBeforeCloseMinutes());
+        }
+        if (request.execLag() != null) {
+            builder.execLag(request.execLag());
+        }
+        if (request.positionSize() != null) {
+            builder.positionSize(Math.min(request.positionSize(), SINGLE_RUN_MAX_POSITION));
+        }
+        if (request.stopLossPct() != null) {
+            builder.stopLossPct(request.stopLossPct());
+        }
+        if (request.takeProfitPct() != null) {
+            builder.takeProfitPct(request.takeProfitPct());
+        }
+        BacktestConfig config = builder.build();
+        TradingStrategy strategy = strategies.getStrategy(request.strategyName());
+        Map<String, Double> params = new LinkedHashMap<>(strategies.getParams(request.strategyName()));
+        if (request.params() != null) {
+            params.putAll(request.params());
+        }
+        List<String> symbols = List.of(signalSymbol, longSymbol, shortSymbol);
+        progress.planSymbols(symbols);
+        progress.planStrategies(List.of(request.strategyName()));
+        progress.complete(Step.PREPARE);
+
+        long startMillis = System.currentTimeMillis();
+        log.info(
+                "Backtest: leveraged '{}' {} -> {}/{} {}..{} @ {} intraday={}",
+                request.strategyName(),
+                signalSymbol,
+                longSymbol,
+                shortSymbol,
+                request.start(),
+                request.end(),
+                config.timeframe,
+                config.intradayOnly);
+        progress.begin(Step.LOAD, 3, "Loading market data");
+        List<BarSeries> data = new ArrayList<>();
+        for (String symbol : symbols) {
+            progress.checkCancelled();
+            BarSeries raw = marketData.getBars(symbol, request.start(), request.end());
+            progress.symbolLoaded(symbol, raw.size() > 0);
+            data.add(BarResampler.resample(raw, config.timeframe));
+        }
+        progress.complete(Step.LOAD);
+        progress.checkCancelled();
+        progress.beginCompute(1, 1, "Backtesting " + signalSymbol + " -> " + longSymbol + "/" + shortSymbol);
+        progress.strategyStarted(request.strategyName());
+        BacktestOutput output = backtester.runLeveraged(
+                data.get(0), data.get(1), data.get(2), strategy, params.isEmpty() ? null : params, config);
+        progress.strategyFinished(request.strategyName(), true);
+        progress.complete(Step.COMPUTE);
+        progress.checkCancelled();
+        progress.begin(Step.SAVE, 1, "Saving the run, its results and trades");
+        BacktestResultDto dto = persist(output, symbols, config, request.start(), request.end());
+        progress.complete(Step.SAVE);
+        log.info(
+                "Backtest: leveraged '{}' done in {} ms — run #{} {}",
+                request.strategyName(),
                 System.currentTimeMillis() - startMillis,
                 dto.runId(),
                 formatMetrics(output.metrics));

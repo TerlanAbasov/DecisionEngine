@@ -6,6 +6,7 @@ import com.quant.finance.decision.strategy.impl.PairsStrategy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -120,7 +121,10 @@ public final class Backtester {
             int signalBar = i - config.execLag;
             position[i] = signalBar >= 0 ? target[signalBar] : 0;
         }
-        position = applyRiskExits(position, bars.close, config); // stop-loss / take-profit force-exits
+        if (config.intradayOnly) {
+            MarketSession.restrict(position, MarketSession.tradableMask(bars.date, config.flatBeforeCloseMinutes));
+        }
+        position = applyRiskExits(position, bars.close, bars.close, -1, config); // stop-loss / take-profit force-exits
 
         double[] net = new double[length];
         double[] bench = new double[length];
@@ -146,8 +150,11 @@ public final class Backtester {
     /**
      * A trade whose unrealised return breaches -stopLossPct or +takeProfitPct is flattened for the rest of that bar and stays flat
      * until the strategy stops asking for that same direction (a fresh signal or a flip re-arms entry).
+     * A long trade is marked on {@code longClose}; a short one on {@code shortClose} times {@code shortSign}: -1 when it is a short sale
+     * of the same symbol, +1 when "short" is a long position in an inverse instrument.
      */
-    private double[] applyRiskExits(double[] requested, double[] close, BacktestConfig config) {
+    private double[] applyRiskExits(
+            double[] requested, double[] longClose, double[] shortClose, int shortSign, BacktestConfig config) {
         if (config.stopLossPct <= 0 && config.takeProfitPct <= 0) {
             return requested;
         }
@@ -170,12 +177,13 @@ public final class Backtester {
             }
             if (wantedDirection != currentDirection) {
                 currentDirection = wantedDirection;
-                entryPrice = close[i];
+                entryPrice = currentDirection >= 0 ? longClose[i] : shortClose[i];
                 out[i] = wanted;
                 continue;
             }
             if (currentDirection != 0) {
-                double tradeReturn = currentDirection * (close[i] / entryPrice - 1);
+                double price = currentDirection > 0 ? longClose[i] : shortClose[i];
+                double tradeReturn = (currentDirection > 0 ? 1 : shortSign) * (price / entryPrice - 1);
                 if ((stopLoss > 0 && tradeReturn <= -stopLoss) || (takeProfit > 0 && tradeReturn >= takeProfit)) {
                     out[i] = 0;
                     blockedDirection = currentDirection;
@@ -674,6 +682,137 @@ public final class Backtester {
                 Map.of(),
                 Map.of(),
                 PerformanceMetrics.yearlyReturnsPct(net, dates));
+    }
+
+    /**
+     * Runs {@code strategy} on {@code signal} (e.g. QQQ) but trades two long-only instruments: a positive position is held in {@code longLeg}
+     * (e.g. TQQQ) and earns its return, a negative one is held as a long position of the same size in {@code shortLeg} (e.g. SQQQ), so
+     * nothing is ever sold short. The three series are aligned on their common bars. Moving between legs pays costs on both.
+     */
+    public BacktestOutput runLeveraged(
+            BarSeries signal,
+            BarSeries longLeg,
+            BarSeries shortLeg,
+            TradingStrategy strategy,
+            Map<String, Double> params,
+            BacktestConfig config) {
+        Map<Instant, Integer> longIndex = indexOf(longLeg);
+        Map<Instant, Integer> shortIndex = indexOf(shortLeg);
+        int[] signalBars = new int[signal.size()];
+        int[] longBars = new int[signal.size()];
+        int[] shortBars = new int[signal.size()];
+        int length = 0;
+        for (int i = 0; i < signal.size(); i++) {
+            Integer longBar = longIndex.get(signal.date[i]);
+            Integer shortBar = shortIndex.get(signal.date[i]);
+            if (longBar != null && shortBar != null) {
+                signalBars[length] = i;
+                longBars[length] = longBar;
+                shortBars[length] = shortBar;
+                length++;
+            }
+        }
+        BarSeries aligned = new BarSeries(
+                signal.symbol,
+                new Instant[length],
+                new double[length],
+                new double[length],
+                new double[length],
+                new double[length],
+                new double[length]);
+        double[] longClose = new double[length];
+        double[] shortClose = new double[length];
+        for (int k = 0; k < length; k++) {
+            int bar = signalBars[k];
+            aligned.date[k] = signal.date[bar];
+            aligned.open[k] = signal.open[bar];
+            aligned.high[k] = signal.high[bar];
+            aligned.low[k] = signal.low[bar];
+            aligned.close[k] = signal.close[bar];
+            aligned.volume[k] = signal.volume[bar];
+            longClose[k] = longLeg.close[longBars[k]];
+            shortClose[k] = shortLeg.close[shortBars[k]];
+        }
+
+        double[] target = strategy.generateSignals(aligned, params);
+        double[] position = new double[length];
+        for (int i = 0; i < length; i++) {
+            int signalBar = i - config.execLag;
+            double wanted = signalBar >= 0 ? target[signalBar] : 0;
+            if (!config.allowShort && wanted < 0) {
+                wanted = 0;
+            }
+            position[i] = wanted * config.positionSize;
+        }
+        if (config.intradayOnly) {
+            MarketSession.restrict(position, MarketSession.tradableMask(aligned.date, config.flatBeforeCloseMinutes));
+        }
+        position = applyRiskExits(position, longClose, shortClose, 1, config);
+
+        double[] longPosition = new double[length];
+        double[] shortPosition = new double[length];
+        double[] net = new double[length];
+        double[] bench = new double[length];
+        double[] absPosition = new double[length];
+        double costRate = (config.commissionBps + config.slippageBps) / 1e4;
+        for (int i = 0; i < length; i++) {
+            longPosition[i] = Math.max(position[i], 0);
+            shortPosition[i] = Math.max(-position[i], 0);
+            double previousLong = i > 0 ? longPosition[i - 1] : 0;
+            double previousShort = i > 0 ? shortPosition[i - 1] : 0;
+            double turnover = Math.abs(longPosition[i] - previousLong) + Math.abs(shortPosition[i] - previousShort);
+            net[i] = longPosition[i] * barReturn(longClose, i)
+                    + shortPosition[i] * barReturn(shortClose, i)
+                    - turnover * costRate;
+            bench[i] = barReturn(longClose, i);
+            absPosition[i] = Math.abs(position[i]);
+            if (i < config.warmupBars) {
+                net[i] = 0;
+                absPosition[i] = 0;
+            }
+        }
+        Instant[] dates = aligned.date;
+        List<TradeResult> trades = new ArrayList<>(
+                extractTrades(longPosition, longClose, dates, longLeg.symbol, costRate, config.warmupBars, null));
+        trades.addAll(
+                extractTrades(shortPosition, shortClose, dates, shortLeg.symbol, costRate, config.warmupBars, null));
+        trades.sort(Comparator.comparing(trade -> trade.entryDate));
+
+        double[] equity = PerformanceMetrics.equityCurve(net, config.capital);
+        double[] benchmarkEquity = PerformanceMetrics.equityCurve(bench, config.capital);
+        double[] drawdown = PerformanceMetrics.drawdown(equity);
+        Map<String, Double> metrics =
+                PerformanceMetrics.compute(net, position, absPosition, bench, trades, config, dates);
+        if (tracePerSymbol) {
+            log.info(
+                    "Backtest: {} × {} -> {}/{} — {} common bars, {} trades",
+                    strategy.name(),
+                    signal.symbol,
+                    longLeg.symbol,
+                    shortLeg.symbol,
+                    length,
+                    trades.size());
+        }
+        return new BacktestOutput(
+                strategy.name(),
+                List.of(signal.symbol, longLeg.symbol, shortLeg.symbol),
+                dates,
+                equity,
+                benchmarkEquity,
+                drawdown,
+                trades,
+                metrics,
+                Map.of(),
+                Map.of(),
+                PerformanceMetrics.yearlyReturnsPct(net, dates));
+    }
+
+    private static Map<Instant, Integer> indexOf(BarSeries bars) {
+        Map<Instant, Integer> index = new HashMap<>(bars.size() * 2);
+        for (int i = 0; i < bars.size(); i++) {
+            index.put(bars.date[i], i);
+        }
+        return index;
     }
 
     /** Point-to-point trade return, guarded against a bad entry/exit price. */

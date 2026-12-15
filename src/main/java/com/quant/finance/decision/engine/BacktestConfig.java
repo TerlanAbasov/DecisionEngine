@@ -14,6 +14,10 @@ public final class BacktestConfig {
     public final double stopLossPct; // force-exit an open trade once its loss reaches this % (0 = off)
     public final double takeProfitPct; // force-exit an open trade once its gain reaches this % (0 = off)
     public final Timeframe timeframe; // resample stored bars up to this frame before running
+    public final boolean
+            intradayOnly; // hold positions only inside the regular session, never overnight (see MarketSession)
+    public final int
+            flatBeforeCloseMinutes; // with intradayOnly: every position is closed this many minutes before the close
 
     private BacktestConfig(Builder builder) {
         this.capital = builder.capital;
@@ -27,6 +31,8 @@ public final class BacktestConfig {
         this.stopLossPct = Math.max(0, builder.stopLossPct);
         this.takeProfitPct = Math.max(0, builder.takeProfitPct);
         this.timeframe = builder.timeframe == null ? Timeframe.NATIVE : builder.timeframe;
+        this.intradayOnly = builder.intradayOnly;
+        this.flatBeforeCloseMinutes = Math.max(0, builder.flatBeforeCloseMinutes);
     }
 
     private static double clamp(double value, double min, double max) {
@@ -55,6 +61,8 @@ public final class BacktestConfig {
                 .stopLossPct(stopLossPct)
                 .takeProfitPct(takeProfitPct)
                 .timeframe(timeframe == null ? Timeframe.NATIVE : timeframe)
+                .intradayOnly(intradayOnly)
+                .flatBeforeCloseMinutes(flatBeforeCloseMinutes)
                 .build();
     }
 
@@ -72,6 +80,8 @@ public final class BacktestConfig {
                 .stopLossPct(stopLossPct)
                 .takeProfitPct(takeProfitPct)
                 .timeframe(timeframe)
+                .intradayOnly(intradayOnly)
+                .flatBeforeCloseMinutes(flatBeforeCloseMinutes)
                 .build();
     }
 
@@ -87,6 +97,8 @@ public final class BacktestConfig {
         private double stopLossPct = 0.0;
         private double takeProfitPct = 0.0;
         private Timeframe timeframe = Timeframe.NATIVE;
+        private boolean intradayOnly = false;
+        private int flatBeforeCloseMinutes = 5;
 
         public Builder capital(double capital) {
             this.capital = capital;
@@ -140,6 +152,16 @@ public final class BacktestConfig {
 
         public Builder timeframe(Timeframe timeframe) {
             this.timeframe = timeframe;
+            return this;
+        }
+
+        public Builder intradayOnly(boolean intradayOnly) {
+            this.intradayOnly = intradayOnly;
+            return this;
+        }
+
+        public Builder flatBeforeCloseMinutes(int flatBeforeCloseMinutes) {
+            this.flatBeforeCloseMinutes = flatBeforeCloseMinutes;
             return this;
         }
 
