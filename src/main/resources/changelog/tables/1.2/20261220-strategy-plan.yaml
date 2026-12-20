@@ -1,0 +1,53 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261220-strategy-plan
+            author: Tarlan Abasov
+            comment: >
+                Strategy plan: which strategy runs on which tickers, shared by auto-trading and the plan backtest. One row per
+                strategy (strategy_name unique), its tickers comma-separated, an on/off flag and the row's order. A new table;
+                nothing existing changes, and while it is empty auto-trading keeps using the settings' strategy and symbol lists.
+            changes:
+                -   createTable:
+                        tableName: strategy_assignment
+                        columns:
+                            -   column:
+                                    name: id
+                                    type: BIGINT
+                                    autoIncrement: true
+                                    constraints:
+                                        primaryKey: true
+                                        nullable: false
+                            -   column:
+                                    name: strategy_name
+                                    type: VARCHAR(255)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: symbols
+                                    type: TEXT
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: enabled
+                                    type: BOOLEAN
+                                    defaultValueBoolean: true
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: position
+                                    type: INT
+                                    defaultValueNumeric: 0
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: updated_by
+                                    type: VARCHAR(255)
+                            -   column:
+                                    name: updated_at
+                                    type: TIMESTAMP
+                                    constraints:
+                                        nullable: false
+                -   addUniqueConstraint:
+                        tableName: strategy_assignment
+                        columnNames: strategy_name
+                        constraintName: uk_strategy_assignment_strategy_name

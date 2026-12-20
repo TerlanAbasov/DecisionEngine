@@ -13,6 +13,8 @@ import com.quant.finance.decision.autotrade.CommandLog;
 import com.quant.finance.decision.autotrade.CommandSender;
 import com.quant.finance.decision.autotrade.ExecutionEngineException;
 import com.quant.finance.decision.autotrade.RunSummary;
+import com.quant.finance.decision.autotrade.StrategyPlan;
+import com.quant.finance.decision.autotrade.StrategyPlanService;
 import com.quant.finance.decision.autotrade.TradeCommand;
 import com.quant.finance.decision.config.ApplicationProperties;
 import com.quant.finance.decision.controller.AutoTradeController;
@@ -48,6 +50,7 @@ public class AutoTradeCommands implements BotCommandSet {
     private final ApplicationEventPublisher events;
     private final ApplicationProperties properties;
     private final Clock clock;
+    private final StrategyPlanService plan;
 
     @Override
     public List<BotCommandSpec> commands() {
@@ -58,6 +61,24 @@ public class AutoTradeCommands implements BotCommandSet {
                 BotCommandSpec.of("commands", "/commands [n]", "Last commands sent to ExecutionEngine", this::recent),
                 BotCommandSpec.of(
                         "forward", "/forward STRATEGY SYMBOL", "Send a strategy's current signal now", this::forward));
+    }
+
+    /** What is scanned: the strategy plan while it is in use, else the settings' strategy and symbol lists. */
+    static String scopeOf(AutoTradeSettings settings, StrategyPlan current) {
+        if (current.inUse()) {
+            return ", plan: " + current.active().size() + " strateg"
+                    + (current.active().size() == 1 ? "y" : "ies")
+                    + " on " + current.symbolCount() + " ticker" + (current.symbolCount() == 1 ? "" : "s") + " ("
+                    + current.pairs() + " pair" + (current.pairs() == 1 ? "" : "s") + ")";
+        }
+        return ", strategies: "
+                + (settings.strategyNames().isEmpty()
+                        ? "all enabled"
+                        : esc(settings.strategyNames().size()))
+                + ", symbols: "
+                + (settings.symbols().isEmpty()
+                        ? "universe"
+                        : esc(settings.symbols().size()));
     }
 
     private BotReply status(BotRequest request) {
@@ -74,16 +95,7 @@ public class AutoTradeCommands implements BotCommandSet {
                 .append(esc(settings.orderType()))
                 .append(' ')
                 .append(esc(settings.tif()))
-                .append(", strategies: ")
-                .append(
-                        settings.strategyNames().isEmpty()
-                                ? "all enabled"
-                                : esc(settings.strategyNames().size()))
-                .append(", symbols: ")
-                .append(
-                        settings.symbols().isEmpty()
-                                ? "universe"
-                                : esc(settings.symbols().size()))
+                .append(scopeOf(settings, plan.current()))
                 .append(", max ")
                 .append(settings.maxCommandsPerRun())
                 .append("/run\n")

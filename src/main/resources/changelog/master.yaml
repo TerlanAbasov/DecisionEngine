@@ -61,3 +61,5 @@ databaseChangeLog:
             file: changelog/tables/1.2/20261213-market-data-settings.yaml
     -   include:
             file: changelog/tables/1.2/20261214-live-monitoring.yaml
+    -   include:
+            file: changelog/tables/1.2/20261220-strategy-plan.yaml

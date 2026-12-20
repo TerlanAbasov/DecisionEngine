@@ -11,18 +11,21 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
  * Looks at each symbol's bars in each strategy's own timeframe, but only when a new bar is due (see {@link CheckSchedule}), and reports the strategies
- * that changed their mind on the bar that just completed. Every strategy sees only completed bars, as in the backtests.
+ * that changed their mind on the bar that just completed. Every strategy sees only completed bars, as in the backtests. While the strategy plan is in
+ * use it decides which strategies run on which symbols; otherwise every listed strategy runs on every listed symbol.
  */
 @Component
 @Slf4j
@@ -54,46 +57,68 @@ class SignalScanner {
     private final Executor executor;
     /** Strategies and symbols to skip; null for watches, which report every flip. */
     private final AutoTradePauses pauses;
+    /** The strategy plan; null for watches, which use the settings' lists. */
+    private final StrategyPlanService plan;
 
     private final CheckSchedule schedule = new CheckSchedule();
 
+    @Autowired
     SignalScanner(
             StrategyService strategies,
             UniverseService universe,
             LiveDataSource data,
             @Qualifier(ExecutorConfig.BACKTEST_EXECUTOR) Executor executor,
-            AutoTradePauses pauses) {
+            AutoTradePauses pauses,
+            StrategyPlanService plan) {
         this.strategies = strategies;
         this.universe = universe;
         this.data = data;
         this.executor = executor;
         this.pauses = pauses;
+        this.plan = plan;
+    }
+
+    /** A scanner without the strategy plan (watches, tests): the settings' lists decide. */
+    SignalScanner(
+            StrategyService strategies,
+            UniverseService universe,
+            LiveDataSource data,
+            Executor executor,
+            AutoTradePauses pauses) {
+        this(strategies, universe, data, executor, pauses, null);
     }
 
     Result scan(AutoTradeSettings settings, Instant now) {
-        Map<Timeframe, List<TradingStrategy>> byFrame = new EnumMap<>(Timeframe.class);
+        Map<String, Map<Timeframe, List<TradingStrategy>>> work = new LinkedHashMap<>();
         Map<String, Map<String, Double>> params = new HashMap<>();
-        for (TradingStrategy strategy : settings.strategiesIn(strategies).values()) {
-            if (pauses != null && pauses.strategyPaused(strategy.name())) {
+        Map<String, Timeframe> frames = new HashMap<>(); // looked up once per strategy, not per symbol
+        for (Map.Entry<String, List<TradingStrategy>> entry :
+                strategiesBySymbol(settings).entrySet()) {
+            if (pauses != null && pauses.symbolPaused(entry.getKey())) {
                 continue;
             }
-            Timeframe frame = SignalEvaluator.liveFrame(strategies.recommendedTimeframe(strategy.name()));
-            byFrame.computeIfAbsent(frame, f -> new ArrayList<>()).add(strategy);
-            params.put(strategy.name(), strategies.getParams(strategy.name()));
+            Map<Timeframe, List<TradingStrategy>> byFrame = new EnumMap<>(Timeframe.class);
+            for (TradingStrategy strategy : entry.getValue()) {
+                if (pauses != null && pauses.strategyPaused(strategy.name())) {
+                    continue;
+                }
+                Timeframe frame = frames.computeIfAbsent(
+                        strategy.name(), name -> SignalEvaluator.liveFrame(strategies.recommendedTimeframe(name)));
+                byFrame.computeIfAbsent(frame, f -> new ArrayList<>()).add(strategy);
+                params.computeIfAbsent(strategy.name(), strategies::getParams);
+            }
+            if (!byFrame.isEmpty()) {
+                work.put(entry.getKey(), byFrame);
+            }
         }
 
-        if (byFrame.isEmpty()) {
+        if (work.isEmpty()) {
             return Result.NONE;
         }
 
         List<CompletableFuture<Result>> perSymbol = new ArrayList<>();
-        for (String symbol : settings.symbolsIn(universe)) {
-            if (pauses != null && pauses.symbolPaused(symbol)) {
-                continue;
-            }
-            perSymbol.add(CompletableFuture.supplyAsync(
-                    () -> scanSymbol(symbol, byFrame, params, settings.enabledSince(), now), executor));
-        }
+        work.forEach((symbol, byFrame) -> perSymbol.add(CompletableFuture.supplyAsync(
+                () -> scanSymbol(symbol, byFrame, params, settings.enabledSince(), now), executor)));
 
         List<Result> results = new ArrayList<>();
         for (CompletableFuture<Result> future : perSymbol) {
@@ -105,6 +130,30 @@ class SignalScanner {
             }
         }
         return Result.merge(results);
+    }
+
+    /** Symbol to the strategies to run on it: the plan's pairs while it is in use, else every listed strategy on every listed symbol. */
+    private Map<String, List<TradingStrategy>> strategiesBySymbol(AutoTradeSettings settings) {
+        StrategyPlan current = plan == null ? StrategyPlan.EMPTY : plan.current();
+        Map<String, List<TradingStrategy>> out = new LinkedHashMap<>();
+        if (current.inUse()) {
+            Map<String, TradingStrategy> known =
+                    strategies.getStrategies(current.symbolsByStrategy().keySet());
+            current.strategiesBySymbol()
+                    .forEach((symbol, names) -> out.put(
+                            symbol,
+                            names.stream()
+                                    .filter(known::containsKey)
+                                    .map(known::get)
+                                    .toList()));
+            return out;
+        }
+        List<TradingStrategy> listed =
+                List.copyOf(settings.strategiesIn(strategies).values());
+        for (String symbol : settings.symbolsIn(universe)) {
+            out.put(symbol, listed);
+        }
+        return out;
     }
 
     private Result scanSymbol(

@@ -356,7 +356,7 @@ public final class Dtos {
 
     /**
      * A backtest running (or finished) in the background; {@code percent} is the weighted progress over all steps.
-     * {@code result} appears once COMPLETED: a BacktestResultDto (RUN / PAIRS / LEVERAGED), a list of LeaderboardEntryDto (RUN_ALL) or an EnsembleResultDto (ENSEMBLE).
+     * {@code result} appears once COMPLETED: a BacktestResultDto (RUN / PAIRS / LEVERAGED), a list of LeaderboardEntryDto (RUN_ALL, PLAN) or an EnsembleResultDto (ENSEMBLE).
      */
     public record JobDto(
             String id,

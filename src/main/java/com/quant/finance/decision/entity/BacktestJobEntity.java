@@ -21,7 +21,7 @@ public class BacktestJobEntity {
     private String id;
 
     @Column(nullable = false, length = 16)
-    private String kind; // RUN | RUN_ALL | PAIRS | LEVERAGED | ENSEMBLE
+    private String kind; // RUN | RUN_ALL | PAIRS | LEVERAGED | ENSEMBLE | PLAN
 
     @Column(nullable = false, length = 16)
     private String status; // RUNNING | COMPLETED | FAILED | CANCELLED

@@ -10,6 +10,8 @@ import com.quant.finance.decision.autotrade.AutoTradeSettings;
 import com.quant.finance.decision.autotrade.CommandLog;
 import com.quant.finance.decision.autotrade.CommandSender;
 import com.quant.finance.decision.autotrade.ExecutionEngineException;
+import com.quant.finance.decision.autotrade.StrategyPlan;
+import com.quant.finance.decision.autotrade.StrategyPlanService;
 import com.quant.finance.decision.autotrade.TradeCommand;
 import com.quant.finance.decision.dto.Dtos.SignalDto;
 import com.quant.finance.decision.event.Actor;
@@ -35,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AutoTradeController {
 
     private final AutoTradeConfigService config;
+    private final StrategyPlanService plan;
     private final AutoTradeJob job;
     private final CommandSender sender;
     private final CommandLog commands;
@@ -50,6 +53,24 @@ public class AutoTradeController {
     public AutoTradeSettings putSettings(@RequestBody AutoTradeSettings settings) {
         log.info("PUT /autotrade/settings");
         return config.update(settings);
+    }
+
+    /** The strategy plan: which strategy runs on which tickers, for auto-trading and the plan backtest. */
+    @GetMapping("/plan")
+    public StrategyPlan plan() {
+        return plan.current();
+    }
+
+    /**
+     * Replaces the whole strategy plan. While it has an active row, auto-trading scans only its strategy-ticker pairs (from the next scan); an
+     * empty plan hands the choice back to the settings' strategy and symbol lists.
+     */
+    @PutMapping("/plan")
+    public StrategyPlan putPlan(@RequestBody StrategyPlan edited) {
+        log.info(
+                "PUT /autotrade/plan — {} row(s)",
+                edited == null ? 0 : edited.assignments().size());
+        return plan.replace(edited);
     }
 
     /** Switches the job on: only bars that complete from now on can trigger a command. Refused while ExecutionEngine is not configured. */
