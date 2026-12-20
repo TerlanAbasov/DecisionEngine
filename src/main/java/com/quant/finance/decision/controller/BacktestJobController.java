@@ -1,5 +1,7 @@
 package com.quant.finance.decision.controller;
 
+import com.quant.finance.decision.autotrade.StrategyPlan;
+import com.quant.finance.decision.autotrade.StrategyPlanService;
 import com.quant.finance.decision.domain.JobKind;
 import com.quant.finance.decision.dto.Dtos.BacktestRequest;
 import com.quant.finance.decision.dto.Dtos.EnsembleRequest;
@@ -11,6 +13,7 @@ import com.quant.finance.decision.service.BacktestService;
 import com.quant.finance.decision.service.EnsembleService;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,11 +35,14 @@ public class BacktestJobController {
     private final BacktestJobService jobs;
     private final BacktestService backtests;
     private final EnsembleService ensemble;
+    private final StrategyPlanService plan;
 
-    public BacktestJobController(BacktestJobService jobs, BacktestService backtests, EnsembleService ensemble) {
+    public BacktestJobController(
+            BacktestJobService jobs, BacktestService backtests, EnsembleService ensemble, StrategyPlanService plan) {
         this.jobs = jobs;
         this.backtests = backtests;
         this.ensemble = ensemble;
+        this.plan = plan;
     }
 
     @PostMapping("/run")
@@ -61,6 +67,27 @@ public class BacktestJobController {
                 what + " · " + scope(request.symbols()) + tf(request.timeframe()),
                 request,
                 p -> backtests.runAll(request, p)));
+    }
+
+    /**
+     * Backtests the saved strategy plan: every active row's strategy on its own tickers, in parallel, each on its recommended timeframe
+     * unless the request names one. The request's symbols and strategy fields are ignored; dates, capital, costs and risk apply to all.
+     */
+    @PostMapping("/plan")
+    public ResponseEntity<JobDto> plan(@RequestBody BacktestRequest request) {
+        StrategyPlan current = plan.current();
+        if (!current.inUse()) {
+            throw new IllegalArgumentException(
+                    "The strategy plan has no active rows — add strategies and tickers on the Auto Trading tab first.");
+        }
+        Map<String, List<String>> symbolsByStrategy = current.symbolsByStrategy();
+        return started(jobs.submit(
+                JobKind.PLAN,
+                "Strategy plan · " + current.active().size() + " strateg"
+                        + (current.active().size() == 1 ? "y" : "ies") + ", " + current.pairs() + " pair"
+                        + (current.pairs() == 1 ? "" : "s") + tf(request.timeframe()),
+                request,
+                p -> backtests.runPlan(request, symbolsByStrategy, p)));
     }
 
     @PostMapping("/pairs")

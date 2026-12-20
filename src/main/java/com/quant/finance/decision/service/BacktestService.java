@@ -37,6 +37,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,6 +47,7 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
+import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -400,7 +402,64 @@ public class BacktestService {
     public List<LeaderboardEntryDto> runAll(BacktestRequest request, JobProgress progress) {
         progress.begin(Step.PREPARE, 1, "Resolving symbols, strategies and settings");
         List<String> symbols = resolveSymbols(request.symbols());
+        boolean includeDisabled = Boolean.TRUE.equals(request.includeDisabled());
+        List<String> picked = request.strategyNames();
+        String scope;
+        Map<String, TradingStrategy> enabled;
+        if (picked != null && !picked.isEmpty()) {
+            enabled = strategies.getStrategies(picked);
+            scope = "picked (" + enabled.size() + "/" + picked.size() + ")";
+        } else if (includeDisabled) {
+            enabled = strategies.getRunnableStrategies();
+            scope = "runnable (incl. disabled)";
+        } else {
+            enabled = strategies.getEnabledStrategies();
+            scope = "enabled";
+        }
+        if (enabled.isEmpty()) {
+            throw new IllegalStateException(
+                    picked != null && !picked.isEmpty()
+                            ? "None of the picked strategies are runnable (unknown or archived)."
+                            : includeDisabled
+                                    ? "No strategies to run — every strategy is archived."
+                                    : "No enabled strategies — enable some on the Strategies tab, or use 'include disabled'.");
+        }
+        return batch(request, progress, enabled, name -> symbols, scope);
+    }
 
+    /**
+     * The strategy plan backtested: every strategy on its own tickers ({@code symbolsByStrategy}), all of them in parallel, each on its
+     * recommended timeframe unless the request names one — one leaderboard row per strategy.
+     */
+    @Transactional
+    public List<LeaderboardEntryDto> runPlan(
+            BacktestRequest request, Map<String, List<String>> symbolsByStrategy, JobProgress progress) {
+        progress.begin(Step.PREPARE, 1, "Resolving the strategy plan");
+        if (symbolsByStrategy == null || symbolsByStrategy.isEmpty()) {
+            throw new IllegalStateException(
+                    "The strategy plan has no active rows — add strategies and tickers on the Auto Trading tab.");
+        }
+        Map<String, TradingStrategy> picked = strategies.getStrategies(symbolsByStrategy.keySet());
+        if (picked.isEmpty()) {
+            throw new IllegalStateException("None of the plan's strategies are runnable (unknown or archived).");
+        }
+        return batch(
+                request,
+                progress,
+                picked,
+                name -> symbolsByStrategy.get(name).stream()
+                        .map(symbol -> symbol.toUpperCase(Locale.ROOT))
+                        .toList(),
+                "plan (" + picked.size() + "/" + symbolsByStrategy.size() + ")");
+    }
+
+    /** Runs {@code enabled} in parallel, each strategy on {@code symbolsOf} its name, and saves one run per strategy. */
+    private List<LeaderboardEntryDto> batch(
+            BacktestRequest request,
+            JobProgress progress,
+            Map<String, TradingStrategy> enabled,
+            Function<String, List<String>> symbolsOf,
+            String scope) {
         // cap the look-back window — hundreds of strategies over years of 1-min bars is what OOMs the box
         LocalDate start = request.start();
         LocalDate end = request.end();
@@ -424,29 +483,12 @@ public class BacktestService {
                 Boolean.TRUE.equals(request.perStrategyTimeframe()) || Timeframe.isAuto(request.timeframe());
         Timeframe sharedFrame = batchConfig.timeframe.isNative() ? RUN_ALL_MIN_FRAME : batchConfig.timeframe;
 
-        boolean includeDisabled = Boolean.TRUE.equals(request.includeDisabled());
-        List<String> picked = request.strategyNames();
-        String scope;
-        Map<String, TradingStrategy> enabled;
-        if (picked != null && !picked.isEmpty()) {
-            enabled = strategies.getStrategies(picked);
-            scope = "picked (" + enabled.size() + "/" + picked.size() + ")";
-        } else if (includeDisabled) {
-            enabled = strategies.getRunnableStrategies();
-            scope = "runnable (incl. disabled)";
-        } else {
-            enabled = strategies.getEnabledStrategies();
-            scope = "enabled";
-        }
         long batchStart = System.currentTimeMillis();
-        if (enabled.isEmpty()) {
-            throw new IllegalStateException(
-                    picked != null && !picked.isEmpty()
-                            ? "None of the picked strategies are runnable (unknown or archived)."
-                            : includeDisabled
-                                    ? "No strategies to run — every strategy is archived."
-                                    : "No enabled strategies — enable some on the Strategies tab, or use 'include disabled'.");
+        Set<String> symbolSet = new LinkedHashSet<>();
+        for (String name : enabled.keySet()) {
+            symbolSet.addAll(symbolsOf.apply(name));
         }
+        List<String> symbols = new ArrayList<>(symbolSet);
 
         // which resample frames does this batch actually need? (a per-strategy frame that
         // resolves to Native is lifted to the batch floor — no batch runs on 1-min bars)
@@ -488,6 +530,7 @@ public class BacktestService {
                 TradingStrategy strategy,
                 Map<String, Double> params,
                 BacktestConfig config,
+                List<String> symbols,
                 List<BarSeries> data) {}
         List<Job> jobs = new ArrayList<>();
         for (Map.Entry<String, TradingStrategy> entry : enabled.entrySet()) {
@@ -499,8 +542,18 @@ public class BacktestService {
                 double tp = autoTP ? orZero(strategies.defaultTakeProfitPct(entry.getKey())) : runCfg.takeProfitPct;
                 runCfg = runCfg.withRisk(sl, tp);
             }
+            List<String> jobSymbols = symbolsOf.apply(entry.getKey());
+            Set<String> wanted = new HashSet<>(jobSymbols);
+            List<BarSeries> jobData = tfData.get(frame).stream()
+                    .filter(series -> wanted.contains(series.symbol))
+                    .toList();
+            if (jobData.isEmpty()) {
+                log.warn("Backtest run-all: '{}' skipped — no market data for {}", entry.getKey(), preview(jobSymbols));
+                progress.strategyFinished(entry.getKey(), false);
+                continue;
+            }
             jobs.add(new Job(
-                    entry.getKey(), entry.getValue(), params.isEmpty() ? null : params, runCfg, tfData.get(frame)));
+                    entry.getKey(), entry.getValue(), params.isEmpty() ? null : params, runCfg, jobSymbols, jobData));
         }
         log.info(
                 "Backtest run-all: {} jobs prepared ({} distinct timeframe(s)) — submitting to pool",
@@ -571,7 +624,7 @@ public class BacktestService {
                 progress.advance(Step.SAVE, job.name() + " failed (" + (i + 1) + "/" + total + ")");
                 continue;
             }
-            BacktestResultDto dto = persist(output, symbols, job.config(), start, end);
+            BacktestResultDto dto = persist(output, job.symbols(), job.config(), start, end);
             board.add(new LeaderboardEntryDto(
                     dto.runId(), dto.strategy(), dto.timeframe(), dto.bars(), dto.symbols(), dto.metrics()));
             progress.advance(Step.SAVE, "Saved " + job.name() + " (" + (i + 1) + "/" + total + ")");

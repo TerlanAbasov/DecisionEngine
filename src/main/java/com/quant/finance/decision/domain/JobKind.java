@@ -5,5 +5,7 @@ public enum JobKind {
     RUN_ALL,
     PAIRS,
     LEVERAGED,
-    ENSEMBLE
+    ENSEMBLE,
+    /** The strategy plan: each strategy on its own tickers, all in parallel. */
+    PLAN
 }

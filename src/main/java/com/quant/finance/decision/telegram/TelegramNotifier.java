@@ -14,6 +14,7 @@ import com.quant.finance.decision.event.Events.BacktestJobFinishedEvent;
 import com.quant.finance.decision.event.Events.SecurityEvent;
 import com.quant.finance.decision.event.Events.SecurityKind;
 import com.quant.finance.decision.event.Events.SignalFlipEvent;
+import com.quant.finance.decision.event.Events.StrategyPlanSavedEvent;
 import com.quant.finance.decision.telegram.TelegramApi.Button;
 import java.time.Clock;
 import java.time.Duration;
@@ -135,6 +136,18 @@ public class TelegramNotifier {
                 + esc(event.orderType()) + " " + esc(event.tif()) + ", strategies: " + scope(event.strategies())
                 + ", symbols: "
                 + scope(event.symbols()) + ", max " + event.maxCommandsPerRun() + " commands per run");
+    }
+
+    @TransactionalEventListener(fallbackExecution = true)
+    public void on(StrategyPlanSavedEvent event) {
+        sender.notify(
+                event.strategies() == 0
+                        ? "🗺 Strategy plan cleared by " + bold(event.actor())
+                                + "\nAuto-trading uses the settings' strategy and symbol lists again."
+                        : "🗺 Strategy plan saved by " + bold(event.actor()) + "\n" + event.strategies() + " strateg"
+                                + (event.strategies() == 1 ? "y" : "ies") + " on " + event.symbols() + " ticker"
+                                + (event.symbols() == 1 ? "" : "s") + ", " + event.pairs() + " pair"
+                                + (event.pairs() == 1 ? "" : "s") + ". Auto-trading scans only these.");
     }
 
     // ---- A4: backtest jobs

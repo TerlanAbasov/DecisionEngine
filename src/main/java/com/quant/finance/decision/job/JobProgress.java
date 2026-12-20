@@ -86,7 +86,7 @@ public final class JobProgress {
         String[] labels;
         int[] weights;
         switch (kind) {
-            case RUN_ALL -> {
+            case RUN_ALL, PLAN -> {
                 labels = new String[] {"Prepare batch", "Load market data", "Run strategies", "Save results"};
                 weights = new int[] {2, 8, 15, 75};
             }

@@ -38,7 +38,7 @@ public record AutoTradeSettings(
         GTC
     }
 
-    private static final Pattern SYMBOL = Pattern.compile("[A-Z][A-Z0-9.\\-]{0,9}");
+    static final Pattern SYMBOL = Pattern.compile("[A-Z][A-Z0-9.\\-]{0,9}");
     static final double MAX_QUANTITY = 1_000_000;
     static final int MAX_COMMANDS_PER_RUN = 500;
 

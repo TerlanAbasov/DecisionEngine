@@ -315,4 +315,42 @@ class SignalScannerTest {
         when(universe.get()).thenReturn(List.of(symbols));
         return universe;
     }
+
+    @Test
+    void whileThePlanIsInUseOnlyItsStrategyTickerPairsAreScanned() {
+        strategy("kalman_trend", 0, 1, Timeframe.M15);
+        strategy("kama_trend", 0, -1, Timeframe.M15);
+        universeSymbols = List.of("AAPL", "MSFT", "AAOI", "TQQQ");
+        StrategyPlanService plan = mock(StrategyPlanService.class);
+        when(plan.current())
+                .thenReturn(new StrategyPlan(List.of(
+                        new StrategyPlan.Assignment("kalman_trend", List.of("AAOI", "MULL"), true),
+                        new StrategyPlan.Assignment("kama_trend", List.of("TQQQ"), true),
+                        new StrategyPlan.Assignment("kama_trend_off", List.of("AAPL"), false))));
+        UniverseService universe = mock(UniverseService.class);
+        when(universe.get()).thenAnswer(i -> universeSymbols);
+        SignalScanner planned = new SignalScanner(strategies, universe, data(), Runnable::run, pauses, plan);
+
+        Result result = planned.scan(settings(ENABLED, List.of(), List.of()), NOW);
+
+        Set<String> pairs = new HashSet<>();
+        result.flips().forEach(f -> pairs.add(f.strategy() + "|" + f.symbol()));
+        assertEquals(Set.of("kalman_trend|AAOI", "kalman_trend|MULL", "kama_trend|TQQQ"), pairs);
+        assertFalse(fetched.stream().anyMatch(f -> f.startsWith("AAPL") || f.startsWith("MSFT")));
+    }
+
+    @Test
+    void anEmptyPlanLeavesTheSettingsListsInCharge() {
+        strategy("rsi", 0, 1, Timeframe.M15);
+        StrategyPlanService plan = mock(StrategyPlanService.class);
+        when(plan.current()).thenReturn(StrategyPlan.EMPTY);
+        UniverseService universe = mock(UniverseService.class);
+        when(universe.get()).thenAnswer(i -> universeSymbols);
+        SignalScanner planned = new SignalScanner(strategies, universe, data(), Runnable::run, pauses, plan);
+
+        Result result = planned.scan(settings(ENABLED, List.of(), List.of()), NOW);
+
+        assertEquals(1, result.flips().size());
+        assertEquals("AAPL", result.flips().get(0).symbol());
+    }
 }

@@ -36,6 +36,9 @@ public final class Events {
             int maxCommandsPerRun,
             String actor) {}
 
+    /** The strategy plan was replaced: {@code strategies} active rows over {@code symbols} tickers, {@code pairs} strategy-ticker pairs. */
+    public record StrategyPlanSavedEvent(int strategies, int symbols, int pairs, String actor) {}
+
     /** A background backtest ended; {@code metrics} are the single run's (empty for batch jobs). */
     public record BacktestJobFinishedEvent(
             String id,

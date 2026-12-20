@@ -35,6 +35,7 @@ class AutoTradeControllerTest {
     private AutoTradeJob job;
     private CommandSender sender;
     private CommandLog commands;
+    private StrategyPlanService plan;
     private MockMvc mvc;
 
     @BeforeEach
@@ -43,10 +44,11 @@ class AutoTradeControllerTest {
         job = mock(AutoTradeJob.class);
         sender = mock(CommandSender.class);
         commands = mock(CommandLog.class);
+        plan = mock(StrategyPlanService.class);
         JsonMapper bootLike = JsonMapper.builderWithJackson2Defaults()
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .build();
-        mvc = MockMvcBuilders.standaloneSetup(new AutoTradeController(config, job, sender, commands, event -> {}))
+        mvc = MockMvcBuilders.standaloneSetup(new AutoTradeController(config, plan, job, sender, commands, event -> {}))
                 // the app's mapper: Jackson 2 defaults (spring.jackson.use-jackson2-defaults) and ISO-8601 dates
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(bootLike))
                 .setControllerAdvice(new GlobalExceptionHandler())
@@ -175,5 +177,36 @@ class AutoTradeControllerTest {
                         .content(String.format(SIGNAL, "SHORT")))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.error").value("ExecutionEngine: ❌ Error while executing command: no contract"));
+    }
+
+    @Test
+    void thePlanIsReadAndReplacedWhole() throws Exception {
+        StrategyPlan saved =
+                new StrategyPlan(List.of(new StrategyPlan.Assignment("kalman_trend", List.of("AAOI", "MULL"), true)));
+        when(plan.current()).thenReturn(saved);
+        when(plan.replace(any())).thenReturn(saved);
+
+        mvc.perform(get("/api/autotrade/plan"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignments[0].strategy").value("kalman_trend"))
+                .andExpect(jsonPath("$.assignments[0].symbols[1]").value("MULL"));
+
+        mvc.perform(put("/api/autotrade/plan")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assignments\":[{\"strategy\":\"kalman_trend\","
+                                + "\"symbols\":[\"aaoi\",\"mull\"],\"enabled\":true}]}"))
+                .andExpect(status().isOk());
+        verify(plan)
+                .replace(argThat(p -> p.assignments().size() == 1
+                        && p.assignments().get(0).symbols().equals(List.of("aaoi", "mull"))));
+    }
+
+    @Test
+    void anInvalidPlanIsABadRequest() throws Exception {
+        when(plan.replace(any())).thenThrow(new IllegalArgumentException("Unknown strategy: nope"));
+        mvc.perform(put("/api/autotrade/plan")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"assignments\":[{\"strategy\":\"nope\",\"symbols\":[\"AAPL\"],\"enabled\":true}]}"))
+                .andExpect(status().isBadRequest());
     }
 }
