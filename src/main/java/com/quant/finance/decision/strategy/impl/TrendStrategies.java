@@ -197,18 +197,25 @@ class KalmanTrend extends AbstractStrategy {
         return "Kalman-filtered price trend; trade slope + price cross.";
     }
 
+    /** strategy-matrix's settings (trend_strategies.kalman_detect): q 0.01, r 1.0, a gain settling near 0.095. */
     public Map<String, Double> defaultParams() {
-        return Map.of("q", 0.0001, "r", 0.01);
+        return Map.of("q", 0.01, "r", 1.0);
     }
 
+    /**
+     * As strategy-matrix: long while the filtered line rises and the close is above it, short while it falls and the
+     * close is below it, flat when they disagree; nothing before the third bar.
+     */
     public double[] generateSignals(BarSeries bars, Map<String, Double> params) {
         double[] trendLine = Indicators.kalman(bars.close, param(params, "q"), param(params, "r"));
-        double[] slope = new double[trendLine.length];
-        for (int i = 1; i < trendLine.length; i++) {
-            slope[i] = trendLine[i] - trendLine[i - 1];
+        int length = trendLine.length;
+        boolean[] longCondition = new boolean[length];
+        boolean[] shortCondition = new boolean[length];
+        for (int i = 2; i < length; i++) {
+            double slope = trendLine[i] - trendLine[i - 1];
+            longCondition[i] = slope > 0 && bars.close[i] > trendLine[i];
+            shortCondition[i] = slope < 0 && bars.close[i] < trendLine[i];
         }
-        boolean[] longCondition = and(above(bars.close, trendLine), above(slope, 0));
-        boolean[] shortCondition = and(below(bars.close, trendLine), below(slope, 0));
         return clean(regime(longCondition, shortCondition));
     }
 }
