@@ -354,13 +354,20 @@ public final class Indicators {
         return out;
     }
 
-    /** 1-D Kalman filter estimate of price level (smooth trend). */
+    /**
+     * 1-D Kalman filter estimate of price level (smooth trend), as strategy-matrix computes it
+     * ({@code indicators.kalman_filter}): it starts at the first value with covariance 1 and runs the update on every
+     * value, the first included; a NaN keeps the previous estimate.
+     */
     public static double[] kalman(double[] values, double processNoise, double measurementNoise) {
         double[] out = new double[values.length];
-        double estimate = values[0];
+        double estimate = values.length > 0 ? values[0] : 0;
         double errorCovariance = 1;
-        out[0] = estimate;
-        for (int i = 1; i < values.length; i++) {
+        for (int i = 0; i < values.length; i++) {
+            if (Double.isNaN(values[i])) {
+                out[i] = estimate;
+                continue;
+            }
             double predictedCovariance = errorCovariance + processNoise;
             double gain = predictedCovariance / (predictedCovariance + measurementNoise);
             estimate = estimate + gain * (values[i] - estimate);
