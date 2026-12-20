@@ -5,6 +5,7 @@ import com.quant.finance.decision.data.MarketDataChannel;
 import com.quant.finance.decision.data.MarketDataService;
 import com.quant.finance.decision.data.MarketDataSettings;
 import com.quant.finance.decision.data.MarketDataSettingsService;
+import com.quant.finance.decision.data.YahooChart;
 import com.quant.finance.decision.dto.Dtos.PriceSeriesDto;
 import com.quant.finance.decision.dto.Dtos.SymbolCoverageDto;
 import java.time.Instant;
@@ -32,16 +33,21 @@ public class MarketDataController {
 
     private final MarketDataService service;
     private final MarketDataSettingsService settings;
+    private final YahooChart yahoo;
 
-    public MarketDataController(MarketDataService service, MarketDataSettingsService settings) {
+    public MarketDataController(MarketDataService service, MarketDataSettingsService settings, YahooChart yahoo) {
         this.service = service;
         this.settings = settings;
+        this.yahoo = yahoo;
     }
 
-    /** The channel backtests and live trading read, and whether IBKR (through ExecutionEngine) is available. */
+    /**
+     * The channel backtests and live trading read, whether IBKR (through ExecutionEngine) is available, and whether
+     * Yahoo answers (checked at most once a minute).
+     */
     @GetMapping("/settings")
     public MarketDataSettingsDto settings() {
-        return MarketDataSettingsDto.of(settings.current(), settings.ibkrStatus());
+        return MarketDataSettingsDto.of(settings.current(), settings.ibkrStatus(), yahoo.status());
     }
 
     /** Switches channels (ADMIN only); applies from the next read. */
@@ -52,7 +58,7 @@ public class MarketDataController {
         }
         MarketDataSettings saved = settings.update(
                 MarketDataChannel.from(request.backtestChannel()), MarketDataChannel.from(request.liveChannel()));
-        return MarketDataSettingsDto.of(saved, settings.ibkrStatus());
+        return MarketDataSettingsDto.of(saved, settings.ibkrStatus(), yahoo.status());
     }
 
     public record MarketDataSettingsRequest(String backtestChannel, String liveChannel) {}
@@ -63,16 +69,18 @@ public class MarketDataController {
             Instant updatedAt,
             String updatedBy,
             List<MarketDataChannel> channels,
-            IbkrStatus ibkr) {
+            IbkrStatus ibkr,
+            YahooChart.YahooStatus yahoo) {
 
-        static MarketDataSettingsDto of(MarketDataSettings settings, IbkrStatus ibkr) {
+        static MarketDataSettingsDto of(MarketDataSettings settings, IbkrStatus ibkr, YahooChart.YahooStatus yahoo) {
             return new MarketDataSettingsDto(
                     settings.backtestChannel(),
                     settings.liveChannel(),
                     settings.updatedAt(),
                     settings.updatedBy(),
                     List.of(MarketDataChannel.values()),
-                    ibkr);
+                    ibkr,
+                    yahoo);
         }
     }
 

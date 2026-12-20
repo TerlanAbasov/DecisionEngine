@@ -15,6 +15,7 @@ import com.quant.finance.decision.data.MarketDataChannel;
 import com.quant.finance.decision.data.MarketDataService;
 import com.quant.finance.decision.data.MarketDataSettings;
 import com.quant.finance.decision.data.MarketDataSettingsService;
+import com.quant.finance.decision.data.YahooChart;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,8 @@ import org.junit.jupiter.api.Test;
 class MarketDataControllerSettingsTest {
 
     private static final IbkrStatus CONNECTED = new IbkrStatus(true, true, null);
+    private static final YahooChart.YahooStatus YAHOO_UP =
+            new YahooChart.YahooStatus(true, null, Instant.parse("2026-12-20T10:00:00Z"));
 
     private MarketDataSettingsService settings;
     private MarketDataController controller;
@@ -29,8 +32,10 @@ class MarketDataControllerSettingsTest {
     @BeforeEach
     void setUp() {
         settings = mock(MarketDataSettingsService.class);
-        controller = new MarketDataController(mock(MarketDataService.class), settings);
+        YahooChart yahoo = mock(YahooChart.class);
+        controller = new MarketDataController(mock(MarketDataService.class), settings, yahoo);
         when(settings.ibkrStatus()).thenReturn(CONNECTED);
+        when(yahoo.status()).thenReturn(YAHOO_UP);
     }
 
     @Test
@@ -45,8 +50,10 @@ class MarketDataControllerSettingsTest {
         assertThat(dto.liveChannel()).isEqualTo(MarketDataChannel.ALPACA);
         assertThat(dto.updatedAt()).isEqualTo(at);
         assertThat(dto.updatedBy()).isEqualTo("admin");
-        assertThat(dto.channels()).containsExactly(MarketDataChannel.ALPACA, MarketDataChannel.IBKR);
+        assertThat(dto.channels())
+                .containsExactly(MarketDataChannel.ALPACA, MarketDataChannel.IBKR, MarketDataChannel.YAHOO);
         assertThat(dto.ibkr()).isEqualTo(CONNECTED);
+        assertThat(dto.yahoo()).isEqualTo(YAHOO_UP);
     }
 
     @Test
@@ -62,7 +69,7 @@ class MarketDataControllerSettingsTest {
 
     @Test
     void unknownOrMissingChannelsAreRejectedWithoutSaving() {
-        assertThatThrownBy(() -> controller.updateSettings(new MarketDataSettingsRequest("YAHOO", "IBKR")))
+        assertThatThrownBy(() -> controller.updateSettings(new MarketDataSettingsRequest("GOOGLE", "IBKR")))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> controller.updateSettings(new MarketDataSettingsRequest("IBKR", null)))
                 .isInstanceOf(IllegalArgumentException.class);

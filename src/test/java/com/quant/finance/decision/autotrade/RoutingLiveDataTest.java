@@ -17,7 +17,8 @@ class RoutingLiveDataTest {
     private final MarketDataSettingsService settings = mock(MarketDataSettingsService.class);
     private final AlpacaLiveData alpaca = mock(AlpacaLiveData.class);
     private final IbkrLiveData ibkr = mock(IbkrLiveData.class);
-    private final RoutingLiveData routing = new RoutingLiveData(settings, alpaca, ibkr);
+    private final YahooLiveData yahoo = mock(YahooLiveData.class);
+    private final RoutingLiveData routing = new RoutingLiveData(settings, alpaca, ibkr, yahoo);
 
     private void liveChannel(MarketDataChannel channel) {
         when(settings.current()).thenReturn(new MarketDataSettings(MarketDataChannel.ALPACA, channel, null, null));
@@ -40,5 +41,14 @@ class RoutingLiveDataTest {
 
         assertThat(routing.latestPrices(List.of("AAPL"))).containsEntry("AAPL", 200.0);
         verifyNoInteractions(ibkr);
+    }
+
+    @Test
+    void yahooLiveChannelReadsYahoo() {
+        liveChannel(MarketDataChannel.YAHOO);
+        when(yahoo.latestPrices(List.of("AAPL"))).thenReturn(Map.of("AAPL", 199.0));
+
+        assertThat(routing.latestPrices(List.of("AAPL"))).containsEntry("AAPL", 199.0);
+        verifyNoInteractions(alpaca, ibkr);
     }
 }

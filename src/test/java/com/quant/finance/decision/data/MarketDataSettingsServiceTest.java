@@ -81,7 +81,8 @@ class MarketDataSettingsServiceTest {
     @Test
     void channelNamesAreCheckedCaseInsensitively() {
         assertThat(MarketDataChannel.from("ibkr")).isEqualTo(MarketDataChannel.IBKR);
-        assertThatThrownBy(() -> MarketDataChannel.from("yahoo")).hasMessageContaining("ALPACA or IBKR");
+        assertThat(MarketDataChannel.from(" Yahoo ")).isEqualTo(MarketDataChannel.YAHOO);
+        assertThatThrownBy(() -> MarketDataChannel.from("google")).hasMessageContaining("ALPACA, IBKR or YAHOO");
     }
 
     @Test

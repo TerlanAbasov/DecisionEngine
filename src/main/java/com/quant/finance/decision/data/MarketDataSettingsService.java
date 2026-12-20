@@ -59,7 +59,7 @@ public class MarketDataSettingsService {
 
     public synchronized MarketDataSettings update(MarketDataChannel backtestChannel, MarketDataChannel liveChannel) {
         if (backtestChannel == null || liveChannel == null) {
-            throw new IllegalArgumentException("backtestChannel and liveChannel are required (ALPACA or IBKR)");
+            throw new IllegalArgumentException("backtestChannel and liveChannel are required (ALPACA, IBKR or YAHOO)");
         }
         MarketDataSettings before = current();
         MarketDataSettings updated =
