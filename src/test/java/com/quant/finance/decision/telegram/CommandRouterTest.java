@@ -151,4 +151,9 @@ class CommandRouterTest {
     void menuListsEveryCommand() {
         assertThat(router.menu()).containsKeys("start", "help", "echo", "danger");
     }
+
+    @Test
+    void startAndMenuHeadTheCommandMenu() {
+        assertThat(router.menu().keySet()).startsWith("start", "menu");
+    }
 }

@@ -68,12 +68,13 @@ public class CommandRouter {
         this.links = links;
         this.properties = properties;
         this.menu = menu;
+        // registration order is the order of Telegram's command menu: /start and /menu head it
         register(new BotCommandSpec("start", "/start", "What this bot does", false, true, r -> start(r)));
-        register(new BotCommandSpec("help", "/help", "All commands", false, true, r -> BotReply.text(help(r))));
         register(BotCommandSpec.of("menu", "/menu", "All commands as buttons", r -> {
             TelegramMenu.Screen home = menu.home();
             return BotReply.menu(home.html(), home.rows());
         }));
+        register(new BotCommandSpec("help", "/help", "All commands", false, true, r -> BotReply.text(help(r))));
         for (BotCommandSet set : sets) {
             set.commands().forEach(this::register);
         }
