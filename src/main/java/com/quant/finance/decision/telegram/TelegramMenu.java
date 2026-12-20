@@ -104,11 +104,12 @@ public class TelegramMenu {
                         new Button("➖ Remove a symbol", PAGE + "REMOVE:0"))),
         ENGINE(
                 "⚙️ Engine",
-                "DecisionEngine's own service (ADMIN).",
+                "DecisionEngine's own service, and EngineUI's deploy (ADMIN).",
                 List.of(
                         BotReply.command("🚀 Deploy main", "deploy"),
                         BotReply.command("🔄 Restart", "restart"),
-                        BotReply.command("⏹ Stop", "stop"))),
+                        BotReply.command("⏹ Stop", "stop"),
+                        BotReply.command("🖥 Deploy UI", "deployui"))),
         ACCOUNT("👤 Account", "Your link to EngineUI.", List.of(BotReply.command("🪪 Who am I", "whoami")));
 
         final String label;

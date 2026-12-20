@@ -7,7 +7,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * /control (a button menu), /restart, /stop and /deploy: this app's systemd unit, for ADMIN accounts only and after a confirmation.
+ * /control (a button menu), /restart, /stop and /deploy: this app's systemd unit; /deployui: EngineUI's deploy unit. ADMIN accounts
+ * only, each after a confirmation.
  */
 @Component
 @RequiredArgsConstructor
@@ -30,7 +31,9 @@ public class EngineCommands implements BotCommandSet {
                         "deploy",
                         "/deploy",
                         "Pull main, build and restart DecisionEngine if it changed (ADMIN)",
-                        this::deploy));
+                        this::deploy),
+                BotCommandSpec.of(
+                        "deployui", "/deployui", "Pull main, build and publish EngineUI (ADMIN)", this::deployUi));
     }
 
     /** The buttons run /deploy, /restart and /stop, which ask for ✅ / ❌ before doing anything. */
@@ -38,10 +41,12 @@ public class EngineCommands implements BotCommandSet {
         requireAdmin(request);
         return BotReply.menu(
                 "⚙️ <b>DecisionEngine</b> (" + Html.esc(engine.serviceName()) + ")\nWhat should it do?",
-                List.of(List.of(
-                        BotReply.command("🚀 Deploy main", "deploy"),
-                        BotReply.command("🔄 Restart", "restart"),
-                        BotReply.command("⏹ Stop", "stop"))));
+                List.of(
+                        List.of(
+                                BotReply.command("🚀 Deploy main", "deploy"),
+                                BotReply.command("🔄 Restart", "restart"),
+                                BotReply.command("⏹ Stop", "stop")),
+                        List.of(BotReply.command("🖥 Deploy UI", "deployui"))));
     }
 
     private BotReply restart(BotRequest request) {
@@ -71,9 +76,19 @@ public class EngineCommands implements BotCommandSet {
         });
     }
 
+    private BotReply deployUi(BotRequest request) {
+        requireAdmin(request);
+        return BotReply.confirm("Deploy latest main to EngineUI", () -> {
+            engine.deployUi();
+            return "🖥 Deploying EngineUI's latest main via " + Html.bold(engine.uiDeployServiceName())
+                    + ". I'll tell you when it finishes. Output: <code>journalctl -u "
+                    + Html.esc(engine.uiDeployServiceName()) + "</code>";
+        });
+    }
+
     private static void requireAdmin(BotRequest request) {
         if (request.role() != Role.ADMIN) {
-            throw new IllegalStateException("Only an ADMIN account can restart, stop or deploy DecisionEngine.");
+            throw new IllegalStateException("Only an ADMIN account can restart, stop or deploy the engines.");
         }
     }
 }
