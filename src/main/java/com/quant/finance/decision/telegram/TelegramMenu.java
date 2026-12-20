@@ -72,7 +72,8 @@ public class TelegramMenu {
                         new Button("🧰 Refill bars", PAGE + "TOPUP:0"),
                         new Button("🔄 Restart IB stream", PAGE + "RESUBSCRIBE:0"),
                         BotReply.command("🔀 Live data: IBKR", "channel ibkr"),
-                        BotReply.command("🔀 Live data: Alpaca", "channel alpaca"))),
+                        BotReply.command("🔀 Live data: Alpaca", "channel alpaca"),
+                        BotReply.command("🔀 Live data: Yahoo", "channel yahoo"))),
         SIGNALS(
                 "📈 Signals",
                 "Signals, scans and watches.",

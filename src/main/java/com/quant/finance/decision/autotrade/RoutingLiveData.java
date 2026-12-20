@@ -17,11 +17,14 @@ public class RoutingLiveData implements LiveDataSource {
     private final MarketDataSettingsService settings;
     private final AlpacaLiveData alpaca;
     private final IbkrLiveData ibkr;
+    private final YahooLiveData yahoo;
 
-    public RoutingLiveData(MarketDataSettingsService settings, AlpacaLiveData alpaca, IbkrLiveData ibkr) {
+    public RoutingLiveData(
+            MarketDataSettingsService settings, AlpacaLiveData alpaca, IbkrLiveData ibkr, YahooLiveData yahoo) {
         this.settings = settings;
         this.alpaca = alpaca;
         this.ibkr = ibkr;
+        this.yahoo = yahoo;
     }
 
     @Override
@@ -40,6 +43,11 @@ public class RoutingLiveData implements LiveDataSource {
     }
 
     private LiveDataSource active() {
-        return settings.current().liveChannel() == MarketDataChannel.IBKR ? ibkr : alpaca;
+        MarketDataChannel channel = settings.current().liveChannel();
+        return switch (channel) {
+            case IBKR -> ibkr;
+            case YAHOO -> yahoo;
+            case ALPACA -> alpaca;
+        };
     }
 }

@@ -5,7 +5,8 @@ import java.util.Locale;
 /** Where market data comes from. {@code source} is what price_bar.source and {@link MarketDataClient#source()} say. */
 public enum MarketDataChannel {
     ALPACA("alpaca"),
-    IBKR("ib");
+    IBKR("ib"),
+    YAHOO("yahoo");
 
     public final String source;
 
@@ -22,6 +23,6 @@ public enum MarketDataChannel {
                 }
             }
         }
-        throw new IllegalArgumentException("Market data channel must be ALPACA or IBKR, not " + value);
+        throw new IllegalArgumentException("Market data channel must be ALPACA, IBKR or YAHOO, not " + value);
     }
 }

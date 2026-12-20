@@ -14,6 +14,7 @@ public class ApplicationProperties {
     private final Backtest backtest = new Backtest();
     private final Data data = new Data();
     private final Alpaca alpaca = new Alpaca();
+    private final Yahoo yahoo = new Yahoo();
     private final ExecutionEngine executionEngine = new ExecutionEngine();
     private final Autotrade autotrade = new Autotrade();
     private final Security security = new Security();
@@ -44,6 +45,20 @@ public class ApplicationProperties {
         private String dataBaseUrl = "https://data.alpaca.markets";
         private String feed = "iex";
         private String timeframe = "1Day";
+    }
+
+    /** Yahoo Finance's chart endpoint (no key; unofficial, so rate limits and changes come without notice). */
+    @Setter
+    @Getter
+    public static class Yahoo {
+        private String baseUrl = "https://query1.finance.yahoo.com";
+        /** Yahoo turns away requests without a browser-like User-Agent. */
+        private String userAgent =
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+        /** Calls to Yahoo running at once, across backtests and live checks. */
+        private int maxConcurrentRequests = 4;
+
+        private int timeoutSeconds = 20;
     }
 
     @Setter

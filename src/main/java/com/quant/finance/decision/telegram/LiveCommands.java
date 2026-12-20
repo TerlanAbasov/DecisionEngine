@@ -98,7 +98,7 @@ public class LiveCommands implements BotCommandSet {
                         this::resubscribe),
                 BotCommandSpec.of(
                         "channel",
-                        "/channel ibkr|alpaca",
+                        "/channel ibkr|alpaca|yahoo",
                         "Live data channel for auto-trading (ADMIN)",
                         this::channel));
     }
@@ -343,12 +343,12 @@ public class LiveCommands implements BotCommandSet {
 
     private BotReply channel(BotRequest request) {
         requireAdmin(request, "switch the live data channel");
-        String wanted = request.required(0, "/channel ibkr|alpaca").toUpperCase(Locale.ROOT);
+        String wanted = request.required(0, "/channel ibkr|alpaca|yahoo").toUpperCase(Locale.ROOT);
         MarketDataChannel channel;
         try {
             channel = MarketDataChannel.valueOf(wanted);
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("Usage: /channel ibkr|alpaca");
+            throw new IllegalArgumentException("Usage: /channel ibkr|alpaca|yahoo");
         }
         MarketDataSettings current = marketData.current();
         if (current.liveChannel() == channel) {
