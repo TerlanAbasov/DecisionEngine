@@ -18,7 +18,9 @@ import com.quant.finance.decision.engine.BacktestConfig;
 import com.quant.finance.decision.engine.BacktestOutput;
 import com.quant.finance.decision.engine.Backtester;
 import com.quant.finance.decision.engine.BarResampler;
+import com.quant.finance.decision.engine.StopMode;
 import com.quant.finance.decision.engine.SymbolResult;
+import com.quant.finance.decision.engine.TakeProfitMode;
 import com.quant.finance.decision.engine.Timeframe;
 import com.quant.finance.decision.engine.TradeResult;
 import com.quant.finance.decision.entity.BacktestResultEntity;
@@ -184,9 +186,16 @@ public class BacktestService {
         if (takeProfitPct != null) {
             builder.takeProfitPct(takeProfitPct);
         }
-        BacktestConfig config = builder.build();
+        applyRiskModes(
+                builder,
+                request.stopMode(),
+                request.trailingStopPct(),
+                request.trailActivationPct(),
+                request.takeProfitMode(),
+                request.lockInTrailingPct());
+        BacktestConfig config = checkedRisk(builder.build());
         log.info(
-                "Config[{}]: tf={} tfReq={} capital={} comm={}bps slip={}bps posSize={} execLag={} SL={}% TP={}% warmup={} rf={}% allowShort={}",
+                "Config[{}]: tf={} tfReq={} capital={} comm={}bps slip={}bps posSize={} execLag={} SL={}% TP={}% stop={} trail={}% activation={}% takeProfit={} lockIn={}% warmup={} rf={}% allowShort={}",
                 request.strategyName(),
                 config.timeframe,
                 request.timeframe() == null ? "AUTO" : request.timeframe(),
@@ -197,9 +206,50 @@ public class BacktestService {
                 config.execLag,
                 config.stopLossPct,
                 config.takeProfitPct,
+                config.stopMode,
+                config.trailingStopPct,
+                config.trailActivationPct,
+                config.takeProfitMode,
+                config.lockInTrailingPct,
                 config.warmupBars,
                 config.riskFreePct,
                 config.allowShort);
+        return config;
+    }
+
+    /** The request's stop and take-profit modes (null: FIXED, and the percentages unset). */
+    private static void applyRiskModes(
+            BacktestConfig.Builder builder,
+            String stopMode,
+            Double trailingStopPct,
+            Double trailActivationPct,
+            String takeProfitMode,
+            Double lockInTrailingPct) {
+        try {
+            builder.stopMode(StopMode.from(stopMode));
+            builder.takeProfitMode(TakeProfitMode.from(takeProfitMode));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unknown stop or take-profit mode: stop " + stopMode + ", take profit "
+                    + takeProfitMode + " (stop FIXED, TRAILING or FIXED_THEN_TRAIL; take profit FIXED, NONE or"
+                    + " TRAIL_AFTER_TARGET)");
+        }
+        if (trailingStopPct != null) {
+            builder.trailingStopPct(trailingStopPct);
+        }
+        if (trailActivationPct != null) {
+            builder.trailActivationPct(trailActivationPct);
+        }
+        if (lockInTrailingPct != null) {
+            builder.lockInTrailingPct(lockInTrailingPct);
+        }
+    }
+
+    /** The config, or a 400 when its stop / take-profit combination is one live trading refuses. */
+    private static BacktestConfig checkedRisk(BacktestConfig config) {
+        String problem = config.riskProblem();
+        if (problem != null) {
+            throw new IllegalArgumentException(problem);
+        }
         return config;
     }
 
@@ -754,7 +804,14 @@ public class BacktestService {
         if (request.takeProfitPct() != null) {
             builder.takeProfitPct(request.takeProfitPct());
         }
-        BacktestConfig config = builder.build();
+        applyRiskModes(
+                builder,
+                request.stopMode(),
+                request.trailingStopPct(),
+                request.trailActivationPct(),
+                request.takeProfitMode(),
+                request.lockInTrailingPct());
+        BacktestConfig config = checkedRisk(builder.build());
         TradingStrategy strategy = strategies.getStrategy(request.strategyName());
         Map<String, Double> params = new LinkedHashMap<>(strategies.getParams(request.strategyName()));
         if (request.params() != null) {
@@ -823,6 +880,11 @@ public class BacktestService {
         run.setWarmupBars(config.warmupBars);
         run.setStopLossPct(config.stopLossPct);
         run.setTakeProfitPct(config.takeProfitPct);
+        run.setStopMode(config.stopMode.name());
+        run.setTrailingStopPct(config.trailingStopPct);
+        run.setTrailActivationPct(config.trailActivationPct);
+        run.setTakeProfitMode(config.takeProfitMode.name());
+        run.setLockInTrailingPct(config.lockInTrailingPct);
         run.setBars(output.dates.length);
         applySummary(run, output.metrics);
         run.setStatus("COMPLETED");

@@ -13,6 +13,11 @@ public final class BacktestConfig {
     public final int warmupBars; // leading bars whose P&L is ignored (indicator burn-in)
     public final double stopLossPct; // force-exit an open trade once its loss reaches this % (0 = off)
     public final double takeProfitPct; // force-exit an open trade once its gain reaches this % (0 = off)
+    public final StopMode stopMode; // FIXED (default), TRAILING or FIXED_THEN_TRAIL: see RiskExits
+    public final double trailingStopPct; // the trail of TRAILING / FIXED_THEN_TRAIL (0 = use stopLossPct)
+    public final double trailActivationPct; // FIXED_THEN_TRAIL: gain at which the fixed stop starts trailing
+    public final TakeProfitMode takeProfitMode; // FIXED (default), NONE or TRAIL_AFTER_TARGET
+    public final double lockInTrailingPct; // TRAIL_AFTER_TARGET: the tight trail once the target is reached
     public final Timeframe timeframe; // resample stored bars up to this frame before running
     public final boolean
             intradayOnly; // hold positions only inside the regular session, never overnight (see MarketSession)
@@ -30,6 +35,11 @@ public final class BacktestConfig {
         this.warmupBars = Math.max(0, builder.warmupBars);
         this.stopLossPct = Math.max(0, builder.stopLossPct);
         this.takeProfitPct = Math.max(0, builder.takeProfitPct);
+        this.stopMode = builder.stopMode == null ? StopMode.FIXED : builder.stopMode;
+        this.trailingStopPct = Math.max(0, builder.trailingStopPct);
+        this.trailActivationPct = Math.max(0, builder.trailActivationPct);
+        this.takeProfitMode = builder.takeProfitMode == null ? TakeProfitMode.FIXED : builder.takeProfitMode;
+        this.lockInTrailingPct = Math.max(0, builder.lockInTrailingPct);
         this.timeframe = builder.timeframe == null ? Timeframe.NATIVE : builder.timeframe;
         this.intradayOnly = builder.intradayOnly;
         this.flatBeforeCloseMinutes = Math.max(0, builder.flatBeforeCloseMinutes);
@@ -47,8 +57,8 @@ public final class BacktestConfig {
         return new Builder();
     }
 
-    /** Copy of this config with a different resample timeframe (for per-strategy runs). */
-    public BacktestConfig withTimeframe(Timeframe timeframe) {
+    /** A builder holding every setting of this config, so a copy can't silently drop one. */
+    public Builder toBuilder() {
         return builder()
                 .capital(capital)
                 .commissionBps(commissionBps)
@@ -60,29 +70,54 @@ public final class BacktestConfig {
                 .warmupBars(warmupBars)
                 .stopLossPct(stopLossPct)
                 .takeProfitPct(takeProfitPct)
-                .timeframe(timeframe == null ? Timeframe.NATIVE : timeframe)
+                .stopMode(stopMode)
+                .trailingStopPct(trailingStopPct)
+                .trailActivationPct(trailActivationPct)
+                .takeProfitMode(takeProfitMode)
+                .lockInTrailingPct(lockInTrailingPct)
+                .timeframe(timeframe)
                 .intradayOnly(intradayOnly)
-                .flatBeforeCloseMinutes(flatBeforeCloseMinutes)
+                .flatBeforeCloseMinutes(flatBeforeCloseMinutes);
+    }
+
+    /** Copy of this config with a different resample timeframe (for per-strategy runs). */
+    public BacktestConfig withTimeframe(Timeframe timeframe) {
+        return toBuilder()
+                .timeframe(timeframe == null ? Timeframe.NATIVE : timeframe)
                 .build();
     }
 
-    /** Copy of this config with different stop-loss / take-profit % (for per-strategy runs). */
+    /** Copy of this config with different stop-loss / take-profit % (for per-strategy runs); the modes are kept. */
     public BacktestConfig withRisk(double stopLossPct, double takeProfitPct) {
-        return builder()
-                .capital(capital)
-                .commissionBps(commissionBps)
-                .slippageBps(slippageBps)
-                .allowShort(allowShort)
-                .execLag(execLag)
-                .positionSize(positionSize)
-                .riskFreePct(riskFreePct)
-                .warmupBars(warmupBars)
-                .stopLossPct(stopLossPct)
-                .takeProfitPct(takeProfitPct)
-                .timeframe(timeframe)
-                .intradayOnly(intradayOnly)
-                .flatBeforeCloseMinutes(flatBeforeCloseMinutes)
-                .build();
+        return toBuilder().stopLossPct(stopLossPct).takeProfitPct(takeProfitPct).build();
+    }
+
+    /**
+     * Why these stop / take-profit settings can't be used, as a sentence; null when they can. The same combinations as
+     * ExecutionEngine accepts, so a backtest never models protection live trading refuses.
+     */
+    public String riskProblem() {
+        if (takeProfitMode == TakeProfitMode.TRAIL_AFTER_TARGET) {
+            if (stopMode != StopMode.FIXED) {
+                return "Trail after target works with a FIXED stop only, as in live trading";
+            }
+            if (!(takeProfitPct > 0) || !(lockInTrailingPct > 0)) {
+                return "Trail after target needs a take profit % and a lock-in trailing % above 0";
+            }
+            if (lockInTrailingPct >= takeProfitPct) {
+                return "Lock-in trailing % must be below the take profit %";
+            }
+        }
+        if (stopMode == StopMode.FIXED_THEN_TRAIL && !(trailActivationPct > 0)) {
+            return "A stop that starts trailing later needs an activation % above 0";
+        }
+        if (stopMode != StopMode.FIXED && !(trailingStopPct > 0) && !(stopLossPct > 0)) {
+            return "A trailing stop needs a trailing % (or a stop loss %) above 0";
+        }
+        if (trailingStopPct > 50 || lockInTrailingPct > 50) {
+            return "Trailing percentages must be at most 50";
+        }
+        return null;
     }
 
     public static final class Builder {
@@ -96,6 +131,11 @@ public final class BacktestConfig {
         private int warmupBars = 0;
         private double stopLossPct = 0.0;
         private double takeProfitPct = 0.0;
+        private StopMode stopMode = StopMode.FIXED;
+        private double trailingStopPct = 0.0;
+        private double trailActivationPct = 0.0;
+        private TakeProfitMode takeProfitMode = TakeProfitMode.FIXED;
+        private double lockInTrailingPct = 0.0;
         private Timeframe timeframe = Timeframe.NATIVE;
         private boolean intradayOnly = false;
         private int flatBeforeCloseMinutes = 5;
@@ -147,6 +187,31 @@ public final class BacktestConfig {
 
         public Builder takeProfitPct(double takeProfitPct) {
             this.takeProfitPct = takeProfitPct;
+            return this;
+        }
+
+        public Builder stopMode(StopMode stopMode) {
+            this.stopMode = stopMode;
+            return this;
+        }
+
+        public Builder trailingStopPct(double trailingStopPct) {
+            this.trailingStopPct = trailingStopPct;
+            return this;
+        }
+
+        public Builder trailActivationPct(double trailActivationPct) {
+            this.trailActivationPct = trailActivationPct;
+            return this;
+        }
+
+        public Builder takeProfitMode(TakeProfitMode takeProfitMode) {
+            this.takeProfitMode = takeProfitMode;
+            return this;
+        }
+
+        public Builder lockInTrailingPct(double lockInTrailingPct) {
+            this.lockInTrailingPct = lockInTrailingPct;
             return this;
         }
 

@@ -91,6 +91,11 @@ public class ResearchCommands implements BotCommandSet {
                 null,
                 null,
                 null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 null);
         return BotReply.confirm("Backtest " + name + " on the universe over the last " + days + " days", () -> {
             JobDto job = jobs.submit(

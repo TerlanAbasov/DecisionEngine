@@ -1,0 +1,27 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261221-backtest-run-stop-modes
+            author: Tarlan Abasov
+            comment: >
+                The stop and take-profit modes a backtest ran with, the same modes as ExecutionEngine's strategies
+                (stop FIXED, TRAILING or FIXED_THEN_TRAIL; take profit FIXED, NONE or TRAIL_AFTER_TARGET) and their
+                percentages. Older rows have none: they ran with FIXED.
+            changes:
+                -   addColumn:
+                        tableName: backtest_run
+                        columns:
+                            -   column:
+                                    name: stop_mode
+                                    type: VARCHAR(20)
+                            -   column:
+                                    name: trailing_stop_pct
+                                    type: DOUBLE PRECISION
+                            -   column:
+                                    name: trail_activation_pct
+                                    type: DOUBLE PRECISION
+                            -   column:
+                                    name: take_profit_mode
+                                    type: VARCHAR(20)
+                            -   column:
+                                    name: lock_in_trailing_pct
+                                    type: DOUBLE PRECISION
