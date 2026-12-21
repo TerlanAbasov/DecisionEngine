@@ -45,6 +45,11 @@ public class BacktestRunEntity {
     private Integer warmupBars;
     private Double stopLossPct;
     private Double takeProfitPct;
+    private String stopMode; // FIXED | TRAILING | FIXED_THEN_TRAIL (null: older rows, FIXED)
+    private Double trailingStopPct;
+    private Double trailActivationPct;
+    private String takeProfitMode; // FIXED | NONE | TRAIL_AFTER_TARGET (null: older rows, FIXED)
+    private Double lockInTrailingPct;
     private Integer bars; // bar count actually backtested (post-resample)
 
     // headline result metrics, denormalised from BacktestResult.metricsJson so run

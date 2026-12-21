@@ -63,3 +63,5 @@ databaseChangeLog:
             file: changelog/tables/1.2/20261214-live-monitoring.yaml
     -   include:
             file: changelog/tables/1.2/20261220-strategy-plan.yaml
+    -   include:
+            file: changelog/tables/1.2/20261221-backtest-run-stop-modes.yaml

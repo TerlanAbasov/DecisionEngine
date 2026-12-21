@@ -152,6 +152,11 @@ class BacktestServicePlanTest {
                 0.0,
                 null,
                 null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 null);
 
         List<LeaderboardEntryDto> board = service().runPlan(request, plan, new JobProgress(JobKind.PLAN));
@@ -172,6 +177,11 @@ class BacktestServicePlanTest {
                 null,
                 LocalDate.of(2025, 3, 1),
                 LocalDate.of(2025, 4, 1),
+                null,
+                null,
+                null,
+                null,
+                null,
                 null,
                 null,
                 null,

@@ -48,6 +48,11 @@ class BacktestServiceLeveragedTest {
                 null,
                 null,
                 intradayOnly,
+                null,
+                null,
+                null,
+                null,
+                null,
                 null);
     }
 

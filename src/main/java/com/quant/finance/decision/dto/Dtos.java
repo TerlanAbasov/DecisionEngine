@@ -143,7 +143,17 @@ public final class Dtos {
             /** run-all: include disabled (but not archived) strategies too */
             Boolean includeDisabled,
             /** run-all: restrict the leaderboard to these strategy names (blank = all) */
-            List<String> strategyNames) {}
+            List<String> strategyNames,
+            /** FIXED (default), TRAILING or FIXED_THEN_TRAIL, as in ExecutionEngine (see RiskExits) */
+            String stopMode,
+            /** the trail of TRAILING / FIXED_THEN_TRAIL in % (null: stopLossPct) */
+            Double trailingStopPct,
+            /** FIXED_THEN_TRAIL: gain in % at which the fixed stop starts trailing */
+            Double trailActivationPct,
+            /** FIXED (default), NONE or TRAIL_AFTER_TARGET */
+            String takeProfitMode,
+            /** TRAIL_AFTER_TARGET: the tight trail in % once the target is reached */
+            Double lockInTrailingPct) {}
 
     public record PairsRequest(
             String symbolA,
@@ -183,7 +193,12 @@ public final class Dtos {
             Double stopLossPct,
             Double takeProfitPct,
             Boolean intradayOnly,
-            Integer flatBeforeCloseMinutes) {}
+            Integer flatBeforeCloseMinutes,
+            String stopMode,
+            Double trailingStopPct,
+            Double trailActivationPct,
+            String takeProfitMode,
+            Double lockInTrailingPct) {}
 
     /**
      * Blends several strategies into one daily-rebalanced portfolio; {@code strategyNames} null/empty means all enabled.

@@ -39,6 +39,15 @@ public final class Backtester {
     private static final double MAX_BAR_RETURN = 0.75;
 
     /** Close-to-close return for bar {@code i}, guarded against zero/negative prices and clamped. */
+    /** The bar's return, ending at {@code exitPrice[bar]} when a stop or target filled inside it (NaN: at the close). */
+    private static double barReturn(double[] close, double[] exitPrice, int bar) {
+        if (exitPrice == null || bar <= 0 || Double.isNaN(exitPrice[bar])) {
+            return barReturn(close, bar);
+        }
+        double previousPrice = close[bar - 1];
+        return previousPrice > 0 ? exitPrice[bar] / previousPrice - 1 : 0;
+    }
+
     private static double barReturn(double[] close, int bar) {
         if (bar <= 0) {
             return 0;
@@ -66,6 +75,7 @@ public final class Backtester {
             double[] bench,
             double[] position,
             double[] absPosition,
+            double[] exitPrice, // a stop or target's fill inside the bar, NaN where none (RiskExits)
             List<TradeResult> trades) {}
 
     private Series computedAndReported(
@@ -124,76 +134,31 @@ public final class Backtester {
         if (config.intradayOnly) {
             MarketSession.restrict(position, MarketSession.tradableMask(bars.date, config.flatBeforeCloseMinutes));
         }
-        position = applyRiskExits(position, bars.close, bars.close, -1, config); // stop-loss / take-profit force-exits
+        // stop loss / take profit as resting orders on the bars' prices
+        RiskExits.Bars prices = new RiskExits.Bars(bars.open, bars.high, bars.low, bars.close);
+        RiskExits.Result exits = RiskExits.apply(position, prices, prices, -1, config);
+        position = exits.position();
+        double[] exitPrice = exits.exitPrice();
 
         double[] net = new double[length];
         double[] bench = new double[length];
         double[] absPosition = new double[length];
         double costRate = (config.commissionBps + config.slippageBps) / 1e4;
         for (int i = 0; i < length; i++) {
-            double barReturn = barReturn(bars.close, i);
+            double barReturn = barReturn(bars.close, exitPrice, i);
             double previousPosition = i > 0 ? position[i - 1] : 0;
             double turnover = Math.abs(position[i] - previousPosition);
             net[i] = position[i] * barReturn - turnover * costRate;
-            bench[i] = barReturn;
+            bench[i] = barReturn(bars.close, i);
             absPosition[i] = Math.abs(position[i]);
             if (i < config.warmupBars) { // ignore burn-in P&L
                 net[i] = 0;
                 absPosition[i] = 0;
             }
         }
-        List<TradeResult> trades =
-                extractTrades(position, bars.close, bars.date, bars.symbol, costRate, config.warmupBars, null);
-        return new Series(bars.date, bars.close, net, bench, position, absPosition, trades);
-    }
-
-    /**
-     * A trade whose unrealised return breaches -stopLossPct or +takeProfitPct is flattened for the rest of that bar and stays flat
-     * until the strategy stops asking for that same direction (a fresh signal or a flip re-arms entry).
-     * A long trade is marked on {@code longClose}; a short one on {@code shortClose} times {@code shortSign}: -1 when it is a short sale
-     * of the same symbol, +1 when "short" is a long position in an inverse instrument.
-     */
-    private double[] applyRiskExits(
-            double[] requested, double[] longClose, double[] shortClose, int shortSign, BacktestConfig config) {
-        if (config.stopLossPct <= 0 && config.takeProfitPct <= 0) {
-            return requested;
-        }
-        double stopLoss = config.stopLossPct / 100.0;
-        double takeProfit = config.takeProfitPct / 100.0;
-        double[] out = requested.clone();
-        int currentDirection = 0;
-        int blockedDirection = 0;
-        double entryPrice = 0;
-        for (int i = 0; i < requested.length; i++) {
-            double wanted = requested[i];
-            int wantedDirection = (int) Math.signum(wanted);
-            if (blockedDirection != 0 && wantedDirection != blockedDirection) {
-                blockedDirection = 0;
-            }
-            if (blockedDirection != 0) {
-                out[i] = 0;
-                currentDirection = 0;
-                continue;
-            }
-            if (wantedDirection != currentDirection) {
-                currentDirection = wantedDirection;
-                entryPrice = currentDirection >= 0 ? longClose[i] : shortClose[i];
-                out[i] = wanted;
-                continue;
-            }
-            if (currentDirection != 0) {
-                double price = currentDirection > 0 ? longClose[i] : shortClose[i];
-                double tradeReturn = (currentDirection > 0 ? 1 : shortSign) * (price / entryPrice - 1);
-                if ((stopLoss > 0 && tradeReturn <= -stopLoss) || (takeProfit > 0 && tradeReturn >= takeProfit)) {
-                    out[i] = 0;
-                    blockedDirection = currentDirection;
-                    currentDirection = 0;
-                } else {
-                    out[i] = wanted;
-                }
-            }
-        }
-        return out;
+        List<TradeResult> trades = extractTrades(
+                position, bars.close, exitPrice, bars.date, bars.symbol, costRate, config.warmupBars, null);
+        return new Series(bars.date, bars.close, net, bench, position, absPosition, exitPrice, trades);
     }
 
     /**
@@ -203,6 +168,7 @@ public final class Backtester {
     private List<TradeResult> extractTrades(
             double[] position,
             double[] close,
+            double[] exitPrice,
             Instant[] date,
             String symbol,
             double costRate,
@@ -232,6 +198,7 @@ public final class Backtester {
                         side,
                         date,
                         close,
+                        exitPrice,
                         entryBar,
                         i - 1,
                         i,
@@ -261,7 +228,7 @@ public final class Backtester {
                 cost += resizeCost;
                 weightedReturn -= weight * resizeCost;
             }
-            double barGross = current * barReturn(close, i);
+            double barGross = current * barReturn(close, exitPrice, i);
             gross += barGross;
             weightedReturn += weight * barGross;
             barsHeld++;
@@ -272,6 +239,7 @@ public final class Backtester {
                     side,
                     date,
                     close,
+                    exitPrice,
                     entryBar,
                     length - 1,
                     length - 1,
@@ -290,6 +258,7 @@ public final class Backtester {
             int side,
             Instant[] date,
             double[] close,
+            double[] exitPrice,
             int entryBar,
             int lastHeldBar,
             int exitDateBar,
@@ -305,7 +274,9 @@ public final class Backtester {
                 date[entryBar],
                 date[exitDateBar],
                 close[Math.max(entryBar - 1, 0)],
-                close[lastHeldBar],
+                exitPrice != null && !Double.isNaN(exitPrice[lastHeldBar])
+                        ? exitPrice[lastHeldBar]
+                        : close[lastHeldBar],
                 barsHeld,
                 returnPct,
                 gross,
@@ -561,6 +532,7 @@ public final class Backtester {
             allTrades.addAll(extractTrades(
                     series.position,
                     series.close,
+                    series.exitPrice,
                     series.dates,
                     symbols.get(k),
                     costRate,
@@ -720,7 +692,13 @@ public final class Backtester {
                 new double[length],
                 new double[length],
                 new double[length]);
+        double[] longOpen = new double[length];
+        double[] longHigh = new double[length];
+        double[] longLow = new double[length];
         double[] longClose = new double[length];
+        double[] shortOpen = new double[length];
+        double[] shortHigh = new double[length];
+        double[] shortLow = new double[length];
         double[] shortClose = new double[length];
         for (int k = 0; k < length; k++) {
             int bar = signalBars[k];
@@ -730,7 +708,13 @@ public final class Backtester {
             aligned.low[k] = signal.low[bar];
             aligned.close[k] = signal.close[bar];
             aligned.volume[k] = signal.volume[bar];
+            longOpen[k] = longLeg.open[longBars[k]];
+            longHigh[k] = longLeg.high[longBars[k]];
+            longLow[k] = longLeg.low[longBars[k]];
             longClose[k] = longLeg.close[longBars[k]];
+            shortOpen[k] = shortLeg.open[shortBars[k]];
+            shortHigh[k] = shortLeg.high[shortBars[k]];
+            shortLow[k] = shortLeg.low[shortBars[k]];
             shortClose[k] = shortLeg.close[shortBars[k]];
         }
 
@@ -747,7 +731,20 @@ public final class Backtester {
         if (config.intradayOnly) {
             MarketSession.restrict(position, MarketSession.tradableMask(aligned.date, config.flatBeforeCloseMinutes));
         }
-        position = applyRiskExits(position, longClose, shortClose, 1, config);
+        // a negative position is a long in the inverse instrument, so both sides are protected like longs
+        RiskExits.Result exits = RiskExits.apply(
+                position,
+                new RiskExits.Bars(longOpen, longHigh, longLow, longClose),
+                new RiskExits.Bars(shortOpen, shortHigh, shortLow, shortClose),
+                1,
+                config);
+        position = exits.position();
+        double[] longExit = new double[length];
+        double[] shortExit = new double[length];
+        for (int i = 0; i < length; i++) {
+            longExit[i] = position[i] > 0 ? exits.exitPrice()[i] : Double.NaN;
+            shortExit[i] = position[i] < 0 ? exits.exitPrice()[i] : Double.NaN;
+        }
 
         double[] longPosition = new double[length];
         double[] shortPosition = new double[length];
@@ -761,8 +758,8 @@ public final class Backtester {
             double previousLong = i > 0 ? longPosition[i - 1] : 0;
             double previousShort = i > 0 ? shortPosition[i - 1] : 0;
             double turnover = Math.abs(longPosition[i] - previousLong) + Math.abs(shortPosition[i] - previousShort);
-            net[i] = longPosition[i] * barReturn(longClose, i)
-                    + shortPosition[i] * barReturn(shortClose, i)
+            net[i] = longPosition[i] * barReturn(longClose, longExit, i)
+                    + shortPosition[i] * barReturn(shortClose, shortExit, i)
                     - turnover * costRate;
             bench[i] = barReturn(longClose, i);
             absPosition[i] = Math.abs(position[i]);
@@ -772,10 +769,10 @@ public final class Backtester {
             }
         }
         Instant[] dates = aligned.date;
-        List<TradeResult> trades = new ArrayList<>(
-                extractTrades(longPosition, longClose, dates, longLeg.symbol, costRate, config.warmupBars, null));
-        trades.addAll(
-                extractTrades(shortPosition, shortClose, dates, shortLeg.symbol, costRate, config.warmupBars, null));
+        List<TradeResult> trades = new ArrayList<>(extractTrades(
+                longPosition, longClose, longExit, dates, longLeg.symbol, costRate, config.warmupBars, null));
+        trades.addAll(extractTrades(
+                shortPosition, shortClose, shortExit, dates, shortLeg.symbol, costRate, config.warmupBars, null));
         trades.sort(Comparator.comparing(trade -> trade.entryDate));
 
         double[] equity = PerformanceMetrics.equityCurve(net, config.capital);

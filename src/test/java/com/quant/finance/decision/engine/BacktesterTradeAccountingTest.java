@@ -114,6 +114,68 @@ class BacktesterTradeAccountingTest {
         assertEquals(totalReturn(output, config), sumTrades(output), 1e-9);
     }
 
+    @Test
+    void tradesReconcileInEveryStopAndTakeProfitMode() {
+        BarSeries bars = SyntheticData.generate("SNDK", 3, END);
+        BacktestConfig base = cfg(1.5, 3.0, 0);
+        BacktestConfig[] configs = {
+            base.toBuilder().stopMode(StopMode.TRAILING).trailingStopPct(2).build(),
+            base.toBuilder()
+                    .stopMode(StopMode.FIXED_THEN_TRAIL)
+                    .trailActivationPct(1)
+                    .trailingStopPct(1)
+                    .build(),
+            base.toBuilder()
+                    .takeProfitMode(TakeProfitMode.TRAIL_AFTER_TARGET)
+                    .lockInTrailingPct(0.5)
+                    .build(),
+            base.toBuilder().takeProfitMode(TakeProfitMode.NONE).build(),
+        };
+        for (BacktestConfig config : configs) {
+            for (boolean fractional : new boolean[] {false, true}) {
+                BacktestOutput output = new Backtester(false).runSingle(bars, scripted(11, fractional), null, config);
+                assertFalse(output.trades.isEmpty());
+                assertEquals(
+                        totalReturn(output, config),
+                        sumTrades(output),
+                        1e-9,
+                        config.stopMode + "/" + config.takeProfitMode + " fractional=" + fractional);
+            }
+        }
+    }
+
+    @Test
+    void aStoppedTradeExitsAtTheStopAndEarnsOnlyUpToIt() {
+        // long held from bar 2 (entry: close of bar 1, 100); bar 3 trades down to 97 and closes at 97.5
+        Instant[] dates = new Instant[5];
+        for (int i = 0; i < dates.length; i++) {
+            dates[i] = LocalDate.of(2026, 1, 1)
+                    .plusDays(i)
+                    .atStartOfDay(ZoneOffset.UTC)
+                    .toInstant();
+        }
+        double[] open = {100, 100, 100, 99.5, 97.5};
+        double[] high = {100, 100, 100.5, 99.5, 98};
+        double[] low = {100, 100, 99.2, 97, 97};
+        double[] close = {100, 100, 99.5, 97.5, 97.8};
+        BarSeries series = new BarSeries("X", dates, open, high, low, close, new double[] {1, 1, 1, 1, 1});
+        BacktestConfig config = BacktestConfig.builder()
+                .commissionBps(0)
+                .slippageBps(0)
+                .execLag(1)
+                .stopLossPct(1)
+                .build();
+        BacktestOutput output = new Backtester(false).runSingle(series, fixed(0, 1, 1, 1, 1), null, config);
+        assertEquals(1, output.trades.size());
+        TradeResult trade = output.trades.get(0);
+        assertEquals(100, trade.entryPx, 1e-12);
+        assertEquals(99, trade.exitPx, 1e-12, "filled at the stop, not at the close of 97.5");
+        // bar returns add up (the engine's convention): bar 2 to its close, bar 3 only to the stop's fill
+        double expected = (99.5 / 100 - 1) + (99.0 / 99.5 - 1);
+        assertEquals(expected, trade.netReturn, 1e-12);
+        assertEquals(expected, totalReturn(output, config), 1e-9, "the equity curve stops losing at the stop too");
+    }
+
     // ---- exact semantics on a tiny hand-computed series ----------------------------------
 
     /** Daily bars on consecutive UTC days from 2026-01-01 with the given closes. */
