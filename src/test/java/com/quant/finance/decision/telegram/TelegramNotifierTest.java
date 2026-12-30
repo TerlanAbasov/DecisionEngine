@@ -74,6 +74,11 @@ class TelegramNotifierTest {
     }
 
     @Test
+    void anIgnoredCommandIsAnInfoNote() {
+        assertThat(TelegramNotifier.commandMessage(command("IGNORED", false))).startsWith("ℹ️ Auto-trading");
+    }
+
+    @Test
     void commandMessageShowsSideSymbolStrategyAndEscapedReply() {
         String text = TelegramNotifier.commandMessage(command("SENT", false));
 

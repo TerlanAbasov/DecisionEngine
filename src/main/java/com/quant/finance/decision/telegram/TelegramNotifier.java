@@ -107,6 +107,7 @@ public class TelegramNotifier {
                 switch (event.status()) {
                     case "SENT" -> "✅";
                     case "REJECTED" -> "⛔";
+                    case "IGNORED" -> "ℹ️";
                     default -> "❗";
                 };
         String side = "BUY".equals(event.side()) ? "🟢 BUY" : "🔴 SELL";

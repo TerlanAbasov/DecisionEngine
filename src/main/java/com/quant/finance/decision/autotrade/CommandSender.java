@@ -12,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Sends one command to ExecutionEngine and classifies the answer. ExecutionEngine replies with JSON
- * {status: ACCEPTED|REJECTED|FAILED, message, traceId} and 200 / 422 (refused by a rule) / 403 (not allowed for
+ * {status: ACCEPTED|IGNORED|REJECTED|FAILED, message, traceId} and 200 / 422 (refused by a rule) / 403 (not allowed for
  * DecisionEngine) / 401 (token refused) / 500. Older ExecutionEngines answered plain text; that still works.
  */
 @Service
@@ -84,7 +84,7 @@ public class CommandSender {
 
     public String sendOrThrow(TradeCommand command) {
         SendResult result = send(command);
-        if (result.status() != CommandStatus.SENT) {
+        if (result.status() != CommandStatus.SENT && result.status() != CommandStatus.IGNORED) {
             throw new ExecutionEngineException(result.message());
         }
         return result.message();
@@ -115,6 +115,7 @@ public class CommandSender {
         return switch (status.toUpperCase(Locale.ROOT)) {
             case "ACCEPTED" -> CommandStatus.SENT;
             case "REJECTED" -> CommandStatus.REJECTED;
+            case "IGNORED" -> CommandStatus.IGNORED;
             default -> CommandStatus.FAILED;
         };
     }
