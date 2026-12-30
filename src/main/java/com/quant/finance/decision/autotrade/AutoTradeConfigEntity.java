@@ -36,5 +36,22 @@ public class AutoTradeConfigEntity {
     private String symbols;
 
     private int maxCommandsPerRun;
+
+    @Column(name = "session_mode", nullable = false, length = 16)
+    private String sessionMode = "REGULAR";
+
+    /** HH:mm New York time; only for the CUSTOM mode. */
+    @Column(name = "session_start", length = 5)
+    private String sessionStart;
+
+    @Column(name = "session_end", length = 5)
+    private String sessionEnd;
+
+    @Column(name = "skip_after_open_minutes", nullable = false)
+    private int skipAfterOpenMinutes = 5;
+
+    @Column(name = "no_entry_before_close_minutes", nullable = false)
+    private int noEntryBeforeCloseMinutes = 10;
+
     private Instant updatedAt;
 }

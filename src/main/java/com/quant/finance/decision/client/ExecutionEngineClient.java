@@ -74,6 +74,21 @@ public interface ExecutionEngineClient {
     @GetMapping("/api/v1/market-data/prices")
     MarketPrices prices(@RequestParam("symbols") String symbols, Request.Options options);
 
+    /**
+     * A stock's sessions from IB (holidays and half-days included): {@code regular} is the regular session,
+     * {@code extended} pre-market to after-hours, each listed from the one open now for the coming days.
+     */
+    @GetMapping("/api/v1/market-data/hours")
+    MarketHours hours(@RequestParam("symbol") String symbol, Request.Options options);
+
+    /** Times are ISO-8601 instants. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record MarketHours(String symbol, String timeZone, List<Session> regular, List<Session> extended) {}
+
+    /** {@code start} inclusive, {@code end} exclusive. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Session(String start, String end) {}
+
     /** Bars for one symbol, oldest first. */
     record MarketBars(String symbol, String timeframe, String source, List<MarketBar> bars) {}
 

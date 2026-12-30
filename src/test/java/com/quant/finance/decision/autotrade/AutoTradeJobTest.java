@@ -44,7 +44,8 @@ class AutoTradeJobTest {
                 forwarder,
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 tickSeconds(30),
-                ObservationRegistry.NOOP);
+                ObservationRegistry.NOOP,
+                mock(SessionGate.class));
     }
 
     @AfterEach
@@ -123,7 +124,8 @@ class AutoTradeJobTest {
                                 forwarder,
                                 Clock.fixed(NOW, ZoneOffset.UTC),
                                 tickSeconds(0),
-                                ObservationRegistry.NOOP)
+                                ObservationRegistry.NOOP,
+                                mock(SessionGate.class))
                         .tickSeconds());
         assertEquals(30, job.tickSeconds());
     }

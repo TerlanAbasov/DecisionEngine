@@ -45,10 +45,20 @@ public class AutoTradeController {
 
     @GetMapping("/status")
     public StatusDto status() {
-        return new StatusDto(config.current(), job.running(), job.lastRun(), job.tickSeconds());
+        return new StatusDto(config.current(), job.running(), job.lastRun(), job.tickSeconds(), session());
     }
 
     /** Saves the form fields (quantity, order type, time in force, strategies, symbols, limit); the switch is left as it is. */
+    /** The session state; a status without it rather than none when the market hours can't be read. */
+    private com.quant.finance.decision.autotrade.SessionGate.Status session() {
+        try {
+            return job.session();
+        } catch (RuntimeException e) {
+            log.warn("Auto-trading session state unavailable: {}", e.getMessage());
+            return null;
+        }
+    }
+
     @PutMapping("/settings")
     public AutoTradeSettings putSettings(@RequestBody AutoTradeSettings settings) {
         log.info("PUT /autotrade/settings");

@@ -47,13 +47,15 @@ public class AutoTradeConfigService {
         AutoTradeSettings updated = current().editedTo(edited.validated(strategies::isStrategy));
         save(updated);
         log.info(
-                "Auto-trading settings saved: quantity={} {} {}, {} strategies, {} symbols, max {} commands per run",
+                "Auto-trading settings saved: quantity={} {} {}, {} strategies, {} symbols, max {} commands per run,"
+                        + " session: {}",
                 updated.quantity(),
                 updated.orderType(),
                 updated.tif(),
                 describe(updated.strategyNames()),
                 describe(updated.symbols()),
-                updated.maxCommandsPerRun());
+                updated.maxCommandsPerRun(),
+                updated.tradingSession().describe());
         events.publishEvent(new AutoTradeSettingsSavedEvent(
                 updated.quantity(),
                 updated.orderType().name(),
@@ -61,6 +63,7 @@ public class AutoTradeConfigService {
                 updated.strategyNames().size(),
                 updated.symbols().size(),
                 updated.maxCommandsPerRun(),
+                updated.tradingSession().describe(),
                 Actor.current()));
         return updated;
     }
@@ -113,7 +116,13 @@ public class AutoTradeConfigService {
                 AutoTradeSettings.TimeInForce.valueOf(entity.getTif()),
                 csv(entity.getStrategyNames()),
                 csv(entity.getSymbols()),
-                entity.getMaxCommandsPerRun());
+                entity.getMaxCommandsPerRun(),
+                new TradingSession(
+                        TradingSession.Mode.valueOf(entity.getSessionMode()),
+                        time(entity.getSessionStart()),
+                        time(entity.getSessionEnd()),
+                        entity.getSkipAfterOpenMinutes(),
+                        entity.getNoEntryBeforeCloseMinutes()));
     }
 
     private AutoTradeConfigEntity toEntity(AutoTradeSettings settings) {
@@ -127,8 +136,18 @@ public class AutoTradeConfigService {
         entity.setStrategyNames(String.join(",", settings.strategyNames()));
         entity.setSymbols(String.join(",", settings.symbols()));
         entity.setMaxCommandsPerRun(settings.maxCommandsPerRun());
+        TradingSession session = settings.tradingSession();
+        entity.setSessionMode(session.mode().name());
+        entity.setSessionStart(session.customStart() == null ? null : session.customStart().toString());
+        entity.setSessionEnd(session.customEnd() == null ? null : session.customEnd().toString());
+        entity.setSkipAfterOpenMinutes(session.skipAfterOpenMinutes());
+        entity.setNoEntryBeforeCloseMinutes(session.noEntryBeforeCloseMinutes());
         entity.setUpdatedAt(clock.instant());
         return entity;
+    }
+
+    private static java.time.LocalTime time(String hhmm) {
+        return hhmm == null || hhmm.isBlank() ? null : java.time.LocalTime.parse(hhmm);
     }
 
     private static List<String> csv(String commaSeparated) {

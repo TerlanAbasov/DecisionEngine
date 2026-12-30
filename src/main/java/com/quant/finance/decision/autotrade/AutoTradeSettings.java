@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 /**
  * What the auto-trading job may do; {@code enabledSince} is when the switch was last turned on, and only bars completed after it can trigger a command.
  * Empty {@code strategyNames} / {@code symbols} mean every enabled strategy / the whole universe; {@code maxCommandsPerRun} caps a burst of flips at one bar close.
+ * {@code session} is when commands may go out (see {@link TradingSession}); left out of a saved form it stays as it was.
  */
 public record AutoTradeSettings(
         boolean enabled,
@@ -26,7 +27,27 @@ public record AutoTradeSettings(
         TimeInForce tif,
         List<String> strategyNames,
         List<String> symbols,
-        int maxCommandsPerRun) {
+        int maxCommandsPerRun,
+        TradingSession session) {
+
+    /** Settings from before the trading session existed: regular hours with the default buffers. */
+    public AutoTradeSettings(
+            boolean enabled,
+            Instant enabledSince,
+            double quantity,
+            OrderType orderType,
+            TimeInForce tif,
+            List<String> strategyNames,
+            List<String> symbols,
+            int maxCommandsPerRun) {
+        this(enabled, enabledSince, quantity, orderType, tif, strategyNames, symbols, maxCommandsPerRun,
+                TradingSession.defaults());
+    }
+
+    /** The trading session, never null. */
+    public TradingSession tradingSession() {
+        return session != null ? session : TradingSession.defaults();
+    }
 
     public enum OrderType {
         MKT,
@@ -44,7 +65,8 @@ public record AutoTradeSettings(
 
     /** Off, one share per command, market orders for the day. */
     public static AutoTradeSettings defaults() {
-        return new AutoTradeSettings(false, null, 1, OrderType.MKT, TimeInForce.DAY, List.of(), List.of(), 25);
+        return new AutoTradeSettings(
+                false, null, 1, OrderType.MKT, TimeInForce.DAY, List.of(), List.of(), 25, TradingSession.defaults());
     }
 
     /** The strategies traded: the named ones, or every enabled strategy when none are named. */
@@ -60,7 +82,8 @@ public record AutoTradeSettings(
     /** These settings switched on (since {@code now}) or off; switching on when already on keeps the original time. */
     AutoTradeSettings switchedOn(boolean on, Instant now) {
         Instant since = !on ? null : enabled ? enabledSince : now;
-        return new AutoTradeSettings(on, since, quantity, orderType, tif, strategyNames, symbols, maxCommandsPerRun);
+        return new AutoTradeSettings(
+                on, since, quantity, orderType, tif, strategyNames, symbols, maxCommandsPerRun, session);
     }
 
     /** These settings with the form fields of {@code edited}; the switch is left as it is. */
@@ -73,7 +96,8 @@ public record AutoTradeSettings(
                 edited.tif,
                 edited.strategyNames,
                 edited.symbols,
-                edited.maxCommandsPerRun);
+                edited.maxCommandsPerRun,
+                edited.session != null ? edited.session : session);
     }
 
     /** Returns these settings with names normalised, or throws IllegalArgumentException naming the first invalid one. */
@@ -103,7 +127,15 @@ public record AutoTradeSettings(
             }
         });
         return new AutoTradeSettings(
-                enabled, enabledSince, quantity, orderType, tif, names, symbolList, maxCommandsPerRun);
+                enabled,
+                enabledSince,
+                quantity,
+                orderType,
+                tif,
+                names,
+                symbolList,
+                maxCommandsPerRun,
+                session == null ? null : session.validated());
     }
 
     /** Normalised, without blanks or repeats, each checked by {@code validate}. */

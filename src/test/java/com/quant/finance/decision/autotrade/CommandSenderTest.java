@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class CommandSenderTest {
 
     private static final TradeCommand BUY = new TradeCommand(
-            TradeCommand.Side.BUY, "AAPL", "trend", TradeCommand.Side.BUY, 1, null, null, null, null, null, null, null);
+            TradeCommand.Side.BUY, "AAPL", "trend", TradeCommand.Side.BUY, 1, null, null, null, null, null, null, null, null);
 
     private ExecutionEngineClient api;
     private CommandSender sender;

@@ -8,6 +8,7 @@ import com.quant.finance.decision.autotrade.LiveIncident;
 import com.quant.finance.decision.client.AlpacaCalls;
 import com.quant.finance.decision.event.Events.AlpacaErrorEvent;
 import com.quant.finance.decision.event.Events.AutoTradeCommandEvent;
+import com.quant.finance.decision.event.Events.AutoTradeSessionOpenedEvent;
 import com.quant.finance.decision.event.Events.AutoTradeSettingsSavedEvent;
 import com.quant.finance.decision.event.Events.AutoTradeSwitchedEvent;
 import com.quant.finance.decision.event.Events.BacktestJobFinishedEvent;
@@ -135,7 +136,22 @@ public class TelegramNotifier {
                 + esc(qty(event.quantity())) + ", "
                 + esc(event.orderType()) + " " + esc(event.tif()) + ", strategies: " + scope(event.strategies())
                 + ", symbols: "
-                + scope(event.symbols()) + ", max " + event.maxCommandsPerRun() + " commands per run");
+                + scope(event.symbols()) + ", max " + event.maxCommandsPerRun() + " commands per run"
+                + (event.session() == null ? "" : "\nSession: " + esc(event.session())));
+    }
+
+    @EventListener
+    public void on(AutoTradeSessionOpenedEvent event) {
+        sender.notify(sessionOpenedMessage(event));
+    }
+
+    static String sessionOpenedMessage(AutoTradeSessionOpenedEvent event) {
+        return "🔔 Auto-trading window open: " + esc(event.session()) + ", commands go out until "
+                + esc(com.quant.finance.decision.autotrade.SessionGate.WHEN.format(event.closesAt())) + ".\n"
+                + (event.held() == 0
+                        ? "No signals were held while it was closed."
+                        : event.held() + " signal" + (event.held() == 1 ? " was" : "s were")
+                                + " held while it was closed (not sent; waiting for fresh ones).");
     }
 
     @TransactionalEventListener(fallbackExecution = true)
