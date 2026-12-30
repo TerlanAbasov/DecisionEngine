@@ -43,6 +43,12 @@ public class EngineControlService {
     /** How often a running deploy unit is checked; shorter in tests. */
     Duration deployPoll = Duration.ofSeconds(5);
 
+    /**
+     * A deploy unit found inactive this long after it was started, without ever being seen running, finished between
+     * two checks; before that it may simply not have started yet.
+     */
+    Duration fastFinishGrace = Duration.ofSeconds(60);
+
     public String serviceName() {
         return properties.getEngine().getServiceName();
     }
@@ -100,30 +106,48 @@ public class EngineControlService {
                     start.output());
             return;
         }
-        Instant deadline = Instant.now().plus(DEPLOY_TIMEOUT);
+        Instant started = Instant.now();
+        Instant deadline = started.plus(DEPLOY_TIMEOUT);
+        String seen = null; // this run's invocation, once seen running
         while (Instant.now().isBefore(deadline)) {
             Thread.sleep(deployPoll.toMillis());
             String invocation = show(unit, "InvocationID");
             String state = show(unit, "ActiveState");
-            if (invocation.isEmpty()
-                    || invocation.equals(before)
-                    || "activating".equals(state)
-                    || "active".equals(state)) {
-                continue; // not started yet, or still running
+            boolean newRun = !invocation.isEmpty() && !invocation.equals(before);
+            if ("activating".equals(state) || "active".equals(state) || "reloading".equals(state)) {
+                if (newRun) {
+                    seen = invocation;
+                }
+                continue; // running
+            }
+            if ("failed".equals(state)) {
+                if (!newRun && seen == null) {
+                    continue; // the previous run's failure: this one has not started yet
+                }
+                notifyDeployFailed(
+                        unit,
+                        "failed (" + show(unit, "Result") + "). The running version was not replaced.",
+                        journalTail(newRun ? invocation : seen));
+                return;
+            }
+            // inactive: a oneshot that ended well; systemd may already have dropped its invocation id
+            boolean ran = seen != null || newRun;
+            if (!ran && Duration.between(started, Instant.now()).compareTo(fastFinishGrace) < 0) {
+                continue; // not started yet (or finished between two checks: settled once the grace is over)
             }
             String result = show(unit, "Result");
-            if ("success".equals(result)) {
-                if (successMessage == null) {
-                    log.info("{} finished without restarting this app: no new changes on main", unit);
-                } else {
-                    log.info("{} finished successfully", unit);
-                    telegram.notify(successMessage);
-                }
-            } else {
+            if (!result.isEmpty() && !"success".equals(result)) {
                 notifyDeployFailed(
                         unit,
                         "failed (" + result + "). The running version was not replaced.",
-                        journalTail(invocation));
+                        journalTail(newRun ? invocation : seen == null ? "" : seen));
+                return;
+            }
+            if (successMessage == null) {
+                log.info("{} finished without restarting this app: no new changes on main", unit);
+            } else {
+                log.info("{} finished successfully{}", unit, ran ? "" : " (too quickly to see it running)");
+                telegram.notify(successMessage);
             }
             return;
         }
