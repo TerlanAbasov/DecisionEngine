@@ -53,7 +53,7 @@ public class AutoTradeCommandEntity {
     private Double limitPrice;
 
     @Column(nullable = false, length = 12)
-    private String status; // PENDING | SENT | REJECTED | FAILED | SKIPPED
+    private String status; // PENDING | SENT | REJECTED | FAILED | SKIPPED | IGNORED
 
     @Column(length = RESPONSE_LENGTH)
     private String response; // ExecutionEngine's reply, or why it was not sent

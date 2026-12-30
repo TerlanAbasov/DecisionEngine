@@ -111,4 +111,17 @@ class CommandSenderTest {
                         .body(body, StandardCharsets.UTF_8)
                         .build());
     }
+
+    @Test
+    void ignoredIsANoteNotARefusal() {
+        when(api.command(any()))
+                .thenReturn("{\"status\":\"IGNORED\",\"message\":\"ℹ️ Already short 12254 MULL: SELL from kama_trend"
+                        + " ignored (it would add to the position)\",\"traceId\":\"t1\"}");
+
+        CommandSender.SendResult result = sender.send(BUY);
+
+        assertThat(result.status()).isEqualTo(CommandStatus.IGNORED);
+        assertThat(result.message()).startsWith("ℹ️ Already short 12254 MULL");
+        assertThat(sender.sendOrThrow(BUY)).startsWith("ℹ️ Already short"); // a hand-forward is not an error either
+    }
 }

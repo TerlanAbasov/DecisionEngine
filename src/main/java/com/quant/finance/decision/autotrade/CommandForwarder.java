@@ -82,6 +82,7 @@ class CommandForwarder {
             switch (result.status()) {
                 case SENT -> sent++;
                 case REJECTED -> rejected++;
+                case IGNORED -> skipped++; // nothing to do: already holding that side
                 default -> failed++;
             }
         }
