@@ -9,6 +9,7 @@ import com.quant.finance.decision.autotrade.AutoTradeCommandRepository;
 import com.quant.finance.decision.autotrade.AutoTradeConfigService;
 import com.quant.finance.decision.autotrade.AutoTradeJob;
 import com.quant.finance.decision.autotrade.AutoTradeSettings;
+import com.quant.finance.decision.autotrade.SessionGate;
 import com.quant.finance.decision.autotrade.CommandLog;
 import com.quant.finance.decision.autotrade.CommandSender;
 import com.quant.finance.decision.autotrade.ExecutionEngineException;
@@ -81,6 +82,31 @@ public class AutoTradeCommands implements BotCommandSet {
                         : esc(settings.symbols().size()));
     }
 
+    /** "Session: Regular hours (…) · open until Wed 30 Dec 15:50 ET" or "· closed, opens …", with held signals. */
+    private String sessionLine() {
+        try {
+            SessionGate.Status s = job.session();
+            if (s == null) {
+                return "";
+            }
+            StringBuilder line = new StringBuilder("Session: ").append(esc(s.session()));
+            if (s.windowStart() != null) {
+                line.append(s.open()
+                        ? " · <b>open</b> until " + esc(SessionGate.WHEN.format(s.windowEnd()))
+                        : " · <b>closed</b>, opens " + esc(SessionGate.WHEN.format(s.windowStart())));
+            }
+            if (!s.hoursFromIb() && !"ALWAYS".equals(s.mode())) {
+                line.append(" (weekday hours: IB calendar unavailable)");
+            }
+            if (s.heldSinceLastOpen() > 0) {
+                line.append(" · ").append(s.heldSinceLastOpen()).append(" held");
+            }
+            return line.append('\n').toString();
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
     private BotReply status(BotRequest request) {
         AutoTradeSettings settings = config.current();
         StringBuilder out = new StringBuilder("🤖 <b>Auto-trading</b> ")
@@ -103,7 +129,8 @@ public class AutoTradeCommands implements BotCommandSet {
                 .append(job.tickSeconds())
                 .append(" s")
                 .append(job.running() ? " (running now)" : "")
-                .append('\n');
+                .append('\n')
+                .append(sessionLine());
         RunSummary last = job.lastRun();
         if (last != null) {
             out.append("Last run ")

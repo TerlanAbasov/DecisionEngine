@@ -117,4 +117,18 @@ class AutoTradeSettingsTest {
         assertEquals(OrderType.LMT, result.orderType());
         assertEquals(3, result.maxCommandsPerRun());
     }
+
+    @Test
+    void aFormWithoutTheSessionKeepsTheSavedOne() {
+        TradingSession extended = new TradingSession(TradingSession.Mode.EXTENDED, null, null, 0, 30);
+        AutoTradeSettings saved = new AutoTradeSettings(false, null, 1, AutoTradeSettings.OrderType.LMT,
+                AutoTradeSettings.TimeInForce.DAY, java.util.List.of(), java.util.List.of(), 25, extended);
+        AutoTradeSettings oldForm = new AutoTradeSettings(false, null, 7, AutoTradeSettings.OrderType.LMT,
+                AutoTradeSettings.TimeInForce.DAY, java.util.List.of(), java.util.List.of(), 25, null);
+
+        AutoTradeSettings edited = saved.editedTo(oldForm.validated(name -> true));
+
+        org.junit.jupiter.api.Assertions.assertEquals(7, edited.quantity());
+        org.junit.jupiter.api.Assertions.assertEquals(extended, edited.session());
+    }
 }

@@ -27,6 +27,7 @@ class CommandForwarder {
     private final CommandLog commands;
     private final CommandSender sender;
     private final ApplicationEventPublisher events;
+    private final SessionGate gate;
 
     Outcome forward(List<Flip> flips) {
         int sent = 0;
@@ -44,6 +45,17 @@ class CommandForwarder {
                 log.info("Auto-trading was switched off: {} command(s) not sent", ordered.size() - i);
                 break;
             }
+            SessionGate.Decision decision = gate.check(settings, flip);
+            if (!decision.allowed()) {
+                // recorded so the bar is never sent later, but not announced: overnight that was a stream of messages
+                if (commands.record(flip, settings, CommandStatus.SKIPPED, decision.reason()).isPresent()) {
+                    skipped++;
+                    gate.held();
+                    log.info("Auto-trading: {} {} {} held: {}", flip.side(), flip.symbol(), flip.strategy(),
+                            decision.reason());
+                }
+                continue;
+            }
             if (attempts >= settings.maxCommandsPerRun()) {
                 String reason = "Over the limit of " + settings.maxCommandsPerRun() + " commands per run";
                 if (commands.record(flip, settings, CommandStatus.SKIPPED, reason)
@@ -59,7 +71,7 @@ class CommandForwarder {
             }
             attempts++;
 
-            SendResult result = sender.send(TradeCommand.of(flip, settings));
+            SendResult result = sender.send(TradeCommand.of(flip, settings).withOutsideRth(decision.outsideRth()));
             commands.finish(row.get(), result);
             publish(flip, settings, result.status(), result.message());
             switch (result.status()) {

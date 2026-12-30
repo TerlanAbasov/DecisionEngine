@@ -30,6 +30,7 @@ class CommandForwarderTest {
     private AutoTradeCommandRepository repo;
     private CommandSender sender;
     private CommandForwarder forwarder;
+    private SessionGate gate;
     private final List<AutoTradeCommandEntity> saved = new ArrayList<>();
     private final Set<String> keys = new HashSet<>();
     private final List<TradeCommand> sent = new ArrayList<>();
@@ -73,8 +74,10 @@ class CommandForwarderTest {
             events.add("sent");
             return new SendResult(CommandStatus.SENT, "📊 Symbol will be bought");
         });
+        gate = mock(SessionGate.class);
+        when(gate.check(any(), any())).thenReturn(SessionGate.Decision.allow(false));
         forwarder = new CommandForwarder(
-                config, new CommandLog(repo, Clock.fixed(NOW, ZoneOffset.UTC)), sender, event -> {});
+                config, new CommandLog(repo, Clock.fixed(NOW, ZoneOffset.UTC)), sender, event -> {}, gate);
     }
 
     @Test
@@ -196,5 +199,32 @@ class CommandForwarderTest {
                 AutoTradeCommandEntity.RESPONSE_LENGTH,
                 saved.get(0).getResponse().length());
         assertTrue(saved.get(0).getResponse().endsWith("…"));
+    }
+
+    @Test
+    void aSignalOutsideTheSessionIsRecordedAsSkippedNotSentAndNotAnnounced() {
+        List<Object> published = new ArrayList<>();
+        forwarder = new CommandForwarder(
+                config, new CommandLog(repo, Clock.fixed(NOW, ZoneOffset.UTC)), sender, published::add, gate);
+        when(gate.check(any(), any())).thenReturn(SessionGate.Decision.hold("Outside the trading session"));
+
+        Outcome outcome = forwarder.forward(List.of(flip("AAPL", "rsi")));
+        Outcome again = forwarder.forward(List.of(flip("AAPL", "rsi")));
+
+        assertEquals(new Outcome(0, 0, 0, 1), outcome);
+        assertEquals(new Outcome(0, 0, 0, 0), again, "the bar is never sent later");
+        assertTrue(sent.isEmpty());
+        assertTrue(published.isEmpty());
+        assertEquals("Outside the trading session", saved.get(0).getResponse());
+        org.mockito.Mockito.verify(gate, org.mockito.Mockito.times(1)).held();
+    }
+
+    @Test
+    void anExtendedHoursCommandCarriesOutsideRth() {
+        when(gate.check(any(), any())).thenReturn(SessionGate.Decision.allow(true));
+
+        forwarder.forward(List.of(flip("AAPL", "rsi")));
+
+        assertEquals(Boolean.TRUE, sent.get(0).outsideRth());
     }
 }

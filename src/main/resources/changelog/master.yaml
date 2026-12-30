@@ -65,3 +65,5 @@ databaseChangeLog:
             file: changelog/tables/1.2/20261220-strategy-plan.yaml
     -   include:
             file: changelog/tables/1.2/20261221-backtest-run-stop-modes.yaml
+    -   include:
+            file: changelog/tables/1.2/20261230-auto-trade-session.yaml

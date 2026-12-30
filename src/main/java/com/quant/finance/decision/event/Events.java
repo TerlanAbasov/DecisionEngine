@@ -34,7 +34,14 @@ public final class Events {
             int strategies,
             int symbols,
             int maxCommandsPerRun,
+            String session,
             String actor) {}
+
+    /**
+     * The auto-trading window opened: commands go out until {@code closesAt}; {@code held} signals came while it was
+     * closed and were not sent.
+     */
+    public record AutoTradeSessionOpenedEvent(String session, java.time.Instant closesAt, int held) {}
 
     /** The strategy plan was replaced: {@code strategies} active rows over {@code symbols} tickers, {@code pairs} strategy-ticker pairs. */
     public record StrategyPlanSavedEvent(int strategies, int symbols, int pairs, String actor) {}

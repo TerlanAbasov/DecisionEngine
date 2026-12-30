@@ -35,6 +35,7 @@ public class AutoTradeJob {
     private final Clock clock;
     private final ApplicationProperties properties;
     private final ObservationRegistry observations;
+    private final SessionGate gate;
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
     private volatile boolean running;
     private volatile boolean started;
@@ -51,7 +52,9 @@ public class AutoTradeJob {
             CommandForwarder forwarder,
             Clock clock,
             ApplicationProperties properties,
-            ObservationRegistry observations) {
+            ObservationRegistry observations,
+            SessionGate gate) {
+        this.gate = gate;
         this.config = config;
         this.scanner = scanner;
         this.forwarder = forwarder;
@@ -109,6 +112,7 @@ public class AutoTradeJob {
                 return;
             }
             running = true;
+            gate.onTick(settings);
             Result scan = scanner.scan(settings, clock.instant());
             Outcome outcome = forwarder.forward(scan.flips());
             if (scan.checked() > 0 || !scan.flips().isEmpty()) {
@@ -149,6 +153,11 @@ public class AutoTradeJob {
         synchronized (history) {
             return java.util.List.copyOf(history);
         }
+    }
+
+    /** The trading session's state now, for the status. */
+    public SessionGate.Status session() {
+        return gate.status(config.current());
     }
 
     public int tickSeconds() {

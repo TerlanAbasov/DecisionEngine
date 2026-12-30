@@ -25,7 +25,8 @@ public record TradeCommand(
         BigDecimal open,
         BigDecimal high,
         BigDecimal low,
-        BigDecimal close) {
+        BigDecimal close,
+        Boolean outsideRth) {
 
     public enum Side {
         BUY,
@@ -88,6 +89,13 @@ public record TradeCommand(
                 open,
                 high,
                 low,
-                close);
+                close,
+                null);
+    }
+
+    /** This command allowed in pre-market and after-hours (sent only when true; ExecutionEngine needs a limit order). */
+    TradeCommand withOutsideRth(boolean outside) {
+        return new TradeCommand(command, identifier, strategy, action, quantity, orderType, limitPrice, tif, open, high,
+                low, close, outside ? Boolean.TRUE : null);
     }
 }

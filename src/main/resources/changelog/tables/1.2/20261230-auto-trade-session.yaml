@@ -1,0 +1,36 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261230-auto-trade-session
+            author: Tarlan Abasov
+            comment: >
+                When auto-trading may send commands: REGULAR, EXTENDED, CUSTOM (session_start-session_end, HH:mm New
+                York time) or ALWAYS, with minutes skipped after the open and before the close. Existing settings get
+                regular hours with 5 and 10 minutes.
+            changes:
+                -   addColumn:
+                        tableName: auto_trade_config
+                        columns:
+                            -   column:
+                                    name: session_mode
+                                    type: VARCHAR(16)
+                                    defaultValue: REGULAR
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: session_start
+                                    type: VARCHAR(5)
+                            -   column:
+                                    name: session_end
+                                    type: VARCHAR(5)
+                            -   column:
+                                    name: skip_after_open_minutes
+                                    type: INT
+                                    defaultValueNumeric: 5
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: no_entry_before_close_minutes
+                                    type: INT
+                                    defaultValueNumeric: 10
+                                    constraints:
+                                        nullable: false
