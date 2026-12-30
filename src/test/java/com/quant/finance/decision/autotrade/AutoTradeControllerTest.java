@@ -122,7 +122,9 @@ class AutoTradeControllerTest {
                 + "\"maxCommandsPerRun\":25,\"session\":{\"mode\":\"CUSTOM\",\"customStart\":\"10:00\","
                 + "\"customEnd\":\"15:30\",\"skipAfterOpenMinutes\":0,\"noEntryBeforeCloseMinutes\":15}}";
 
-        mvc.perform(put("/api/autotrade/settings").contentType(MediaType.APPLICATION_JSON).content(body))
+        mvc.perform(put("/api/autotrade/settings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.session.mode").value("CUSTOM"))
                 .andExpect(jsonPath("$.session.customStart").value("10:00:00"))

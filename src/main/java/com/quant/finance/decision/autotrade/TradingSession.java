@@ -51,17 +51,15 @@ public record TradingSession(
 
     /** This window checked, or an IllegalArgumentException naming the first problem. */
     TradingSession validated() {
-        Mode m = mode == null ? Mode.REGULAR : mode;
+        Mode checked = mode == null ? Mode.REGULAR : mode;
         if (skipAfterOpenMinutes < 0 || skipAfterOpenMinutes > MAX_BUFFER_MINUTES) {
-            throw new IllegalArgumentException(
-                    "skipAfterOpenMinutes must be between 0 and " + MAX_BUFFER_MINUTES);
+            throw new IllegalArgumentException("skipAfterOpenMinutes must be between 0 and " + MAX_BUFFER_MINUTES);
         }
         if (noEntryBeforeCloseMinutes < 0 || noEntryBeforeCloseMinutes > MAX_BUFFER_MINUTES) {
-            throw new IllegalArgumentException(
-                    "noEntryBeforeCloseMinutes must be between 0 and " + MAX_BUFFER_MINUTES);
+            throw new IllegalArgumentException("noEntryBeforeCloseMinutes must be between 0 and " + MAX_BUFFER_MINUTES);
         }
-        if (m != Mode.CUSTOM) {
-            return new TradingSession(m, null, null, skipAfterOpenMinutes, noEntryBeforeCloseMinutes);
+        if (checked != Mode.CUSTOM) {
+            return new TradingSession(checked, null, null, skipAfterOpenMinutes, noEntryBeforeCloseMinutes);
         }
         if (customStart == null || customEnd == null) {
             throw new IllegalArgumentException("A custom window needs customStart and customEnd (New York time)");

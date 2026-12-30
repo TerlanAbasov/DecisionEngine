@@ -138,8 +138,10 @@ public class AutoTradeConfigService {
         entity.setMaxCommandsPerRun(settings.maxCommandsPerRun());
         TradingSession session = settings.tradingSession();
         entity.setSessionMode(session.mode().name());
-        entity.setSessionStart(session.customStart() == null ? null : session.customStart().toString());
-        entity.setSessionEnd(session.customEnd() == null ? null : session.customEnd().toString());
+        entity.setSessionStart(
+                session.customStart() == null ? null : session.customStart().toString());
+        entity.setSessionEnd(
+                session.customEnd() == null ? null : session.customEnd().toString());
         entity.setSkipAfterOpenMinutes(session.skipAfterOpenMinutes());
         entity.setNoEntryBeforeCloseMinutes(session.noEntryBeforeCloseMinutes());
         entity.setUpdatedAt(clock.instant());

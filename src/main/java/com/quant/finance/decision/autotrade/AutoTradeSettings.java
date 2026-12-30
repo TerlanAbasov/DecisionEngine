@@ -40,7 +40,15 @@ public record AutoTradeSettings(
             List<String> strategyNames,
             List<String> symbols,
             int maxCommandsPerRun) {
-        this(enabled, enabledSince, quantity, orderType, tif, strategyNames, symbols, maxCommandsPerRun,
+        this(
+                enabled,
+                enabledSince,
+                quantity,
+                orderType,
+                tif,
+                strategyNames,
+                symbols,
+                maxCommandsPerRun,
                 TradingSession.defaults());
     }
 

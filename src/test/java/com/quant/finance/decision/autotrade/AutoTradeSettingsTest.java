@@ -121,10 +121,26 @@ class AutoTradeSettingsTest {
     @Test
     void aFormWithoutTheSessionKeepsTheSavedOne() {
         TradingSession extended = new TradingSession(TradingSession.Mode.EXTENDED, null, null, 0, 30);
-        AutoTradeSettings saved = new AutoTradeSettings(false, null, 1, AutoTradeSettings.OrderType.LMT,
-                AutoTradeSettings.TimeInForce.DAY, java.util.List.of(), java.util.List.of(), 25, extended);
-        AutoTradeSettings oldForm = new AutoTradeSettings(false, null, 7, AutoTradeSettings.OrderType.LMT,
-                AutoTradeSettings.TimeInForce.DAY, java.util.List.of(), java.util.List.of(), 25, null);
+        AutoTradeSettings saved = new AutoTradeSettings(
+                false,
+                null,
+                1,
+                AutoTradeSettings.OrderType.LMT,
+                AutoTradeSettings.TimeInForce.DAY,
+                java.util.List.of(),
+                java.util.List.of(),
+                25,
+                extended);
+        AutoTradeSettings oldForm = new AutoTradeSettings(
+                false,
+                null,
+                7,
+                AutoTradeSettings.OrderType.LMT,
+                AutoTradeSettings.TimeInForce.DAY,
+                java.util.List.of(),
+                java.util.List.of(),
+                25,
+                null);
 
         AutoTradeSettings edited = saved.editedTo(oldForm.validated(name -> true));
 
