@@ -9,11 +9,11 @@ import com.quant.finance.decision.autotrade.AutoTradeCommandRepository;
 import com.quant.finance.decision.autotrade.AutoTradeConfigService;
 import com.quant.finance.decision.autotrade.AutoTradeJob;
 import com.quant.finance.decision.autotrade.AutoTradeSettings;
-import com.quant.finance.decision.autotrade.SessionGate;
 import com.quant.finance.decision.autotrade.CommandLog;
 import com.quant.finance.decision.autotrade.CommandSender;
 import com.quant.finance.decision.autotrade.ExecutionEngineException;
 import com.quant.finance.decision.autotrade.RunSummary;
+import com.quant.finance.decision.autotrade.SessionGate;
 import com.quant.finance.decision.autotrade.StrategyPlan;
 import com.quant.finance.decision.autotrade.StrategyPlanService;
 import com.quant.finance.decision.autotrade.TradeCommand;
@@ -85,21 +85,22 @@ public class AutoTradeCommands implements BotCommandSet {
     /** "Session: Regular hours (…) · open until Wed 30 Dec 15:50 ET" or "· closed, opens …", with held signals. */
     private String sessionLine() {
         try {
-            SessionGate.Status s = job.session();
-            if (s == null) {
+            SessionGate.Status state = job.session();
+            if (state == null) {
                 return "";
             }
-            StringBuilder line = new StringBuilder("Session: ").append(esc(s.session()));
-            if (s.windowStart() != null) {
-                line.append(s.open()
-                        ? " · <b>open</b> until " + esc(SessionGate.WHEN.format(s.windowEnd()))
-                        : " · <b>closed</b>, opens " + esc(SessionGate.WHEN.format(s.windowStart())));
+            StringBuilder line = new StringBuilder("Session: ").append(esc(state.session()));
+            if (state.windowStart() != null) {
+                line.append(
+                        state.open()
+                                ? " · <b>open</b> until " + esc(SessionGate.WHEN.format(state.windowEnd()))
+                                : " · <b>closed</b>, opens " + esc(SessionGate.WHEN.format(state.windowStart())));
             }
-            if (!s.hoursFromIb() && !"ALWAYS".equals(s.mode())) {
+            if (!state.hoursFromIb() && !"ALWAYS".equals(state.mode())) {
                 line.append(" (weekday hours: IB calendar unavailable)");
             }
-            if (s.heldSinceLastOpen() > 0) {
-                line.append(" · ").append(s.heldSinceLastOpen()).append(" held");
+            if (state.heldSinceLastOpen() > 0) {
+                line.append(" · ").append(state.heldSinceLastOpen()).append(" held");
             }
             return line.append('\n').toString();
         } catch (RuntimeException e) {

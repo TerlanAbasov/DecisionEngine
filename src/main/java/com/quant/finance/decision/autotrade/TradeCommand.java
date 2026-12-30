@@ -95,7 +95,19 @@ public record TradeCommand(
 
     /** This command allowed in pre-market and after-hours (sent only when true; ExecutionEngine needs a limit order). */
     TradeCommand withOutsideRth(boolean outside) {
-        return new TradeCommand(command, identifier, strategy, action, quantity, orderType, limitPrice, tif, open, high,
-                low, close, outside ? Boolean.TRUE : null);
+        return new TradeCommand(
+                command,
+                identifier,
+                strategy,
+                action,
+                quantity,
+                orderType,
+                limitPrice,
+                tif,
+                open,
+                high,
+                low,
+                close,
+                outside ? Boolean.TRUE : null);
     }
 }

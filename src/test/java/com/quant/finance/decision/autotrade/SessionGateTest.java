@@ -40,12 +40,12 @@ class SessionGateTest {
 
     private final List<Object> published = new ArrayList<>();
 
-    private static Window day(LocalDate d, int h, int m, int endHour) {
-        return MarketCalendar.window(d, LocalTime.of(h, m), LocalTime.of(endHour, 0));
+    private static Window day(LocalDate date, int hour, int minute, int endHour) {
+        return MarketCalendar.window(date, LocalTime.of(hour, minute), LocalTime.of(endHour, 0));
     }
 
-    private static Instant ny(LocalDate d, int h, int m) {
-        return d.atTime(h, m).atZone(MarketCalendar.NEW_YORK).toInstant();
+    private static Instant ny(LocalDate date, int hour, int minute) {
+        return date.atTime(hour, minute).atZone(MarketCalendar.NEW_YORK).toInstant();
     }
 
     private SessionGate gate(Instant now) {
@@ -55,8 +55,8 @@ class SessionGateTest {
     }
 
     private static AutoTradeSettings settings(TradingSession session) {
-        return new AutoTradeSettings(true, Instant.EPOCH, 1, OrderType.LMT, TimeInForce.DAY, List.of(), List.of(), 25,
-                session);
+        return new AutoTradeSettings(
+                true, Instant.EPOCH, 1, OrderType.LMT, TimeInForce.DAY, List.of(), List.of(), 25, session);
     }
 
     private static AutoTradeSettings regular() {
@@ -95,8 +95,8 @@ class SessionGateTest {
 
     @Test
     void aDailyBarCompletedOvernightGoesOutAtTheOpen() {
-        Flip daily = new Flip("donchian", "TQQQ", Timeframe.D1, Side.SELL,
-                Instant.parse("2026-12-29T00:00:00Z"), 1, 1, 1, 1);
+        Flip daily = new Flip(
+                "donchian", "TQQQ", Timeframe.D1, Side.SELL, Instant.parse("2026-12-29T00:00:00Z"), 1, 1, 1, 1);
 
         assertTrue(gate(ny(WED, 9, 40)).check(regular(), daily).allowed());
     }
@@ -126,8 +126,8 @@ class SessionGateTest {
 
     @Test
     void aCustomWindowAppliesOnTradingDaysOnly() {
-        AutoTradeSettings custom = settings(
-                new TradingSession(Mode.CUSTOM, LocalTime.of(10, 0), LocalTime.of(15, 0), 0, 0));
+        AutoTradeSettings custom =
+                settings(new TradingSession(Mode.CUSTOM, LocalTime.of(10, 0), LocalTime.of(15, 0), 0, 0));
 
         assertFalse(gate(ny(WED, 9, 50)).check(custom, m15(ny(WED, 9, 45))).allowed());
         assertTrue(gate(ny(WED, 10, 16)).check(custom, m15(ny(WED, 10, 15))).allowed());
@@ -147,9 +147,20 @@ class SessionGateTest {
         when(calendar.sessions()).thenReturn(IB);
         Instant[] now = {ny(WED, 8, 0)};
         Clock clock = new Clock() {
-            @Override public java.time.ZoneId getZone() { return ZoneOffset.UTC; }
-            @Override public Clock withZone(java.time.ZoneId zone) { return this; }
-            @Override public Instant instant() { return now[0]; }
+            @Override
+            public java.time.ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(java.time.ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now[0];
+            }
         };
         SessionGate gate = new SessionGate(calendar, clock, published::add);
 
@@ -161,7 +172,9 @@ class SessionGateTest {
         now[0] = ny(WED, 9, 36);
         gate.onTick(regular());
 
-        assertEquals(List.of(new AutoTradeSessionOpenedEvent(TradingSession.defaults().describe(), ny(WED, 15, 50), 2)),
+        assertEquals(
+                List.of(new AutoTradeSessionOpenedEvent(
+                        TradingSession.defaults().describe(), ny(WED, 15, 50), 2)),
                 published);
         assertEquals(0, gate.status(regular()).heldSinceLastOpen());
     }
@@ -178,15 +191,19 @@ class SessionGateTest {
 
     @Test
     void customWindowsAndBuffersAreValidated() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new TradingSession(Mode.CUSTOM, null, LocalTime.NOON, 0, 0).validated());
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(IllegalArgumentException.class, () -> new TradingSession(Mode.CUSTOM, null, LocalTime.NOON, 0, 0)
+                .validated());
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> new TradingSession(Mode.CUSTOM, LocalTime.of(3, 0), LocalTime.NOON, 0, 0).validated());
-        assertThrows(IllegalArgumentException.class,
+        assertThrows(
+                IllegalArgumentException.class,
                 () -> new TradingSession(Mode.CUSTOM, LocalTime.NOON, LocalTime.of(11, 0), 0, 0).validated());
-        assertThrows(IllegalArgumentException.class,
-                () -> new TradingSession(Mode.REGULAR, null, null, -1, 0).validated());
-        assertEquals(Mode.REGULAR, new TradingSession(null, null, null, 5, 10).validated().mode());
+        assertThrows(
+                IllegalArgumentException.class, () -> new TradingSession(Mode.REGULAR, null, null, -1, 0).validated());
+        assertEquals(
+                Mode.REGULAR,
+                new TradingSession(null, null, null, 5, 10).validated().mode());
     }
 
     @Test
@@ -199,16 +216,25 @@ class SessionGateTest {
 
         assertFalse(sessions.fromIb());
         assertTrue(sessions.regular().contains(day(WED, 9, 30, 16)));
-        assertTrue(sessions.regular().stream().noneMatch(w -> w.start().atZone(MarketCalendar.NEW_YORK)
-                .getDayOfWeek().getValue() >= 6), "no weekend sessions");
+        assertTrue(
+                sessions.regular().stream()
+                        .noneMatch(w -> w.start()
+                                        .atZone(MarketCalendar.NEW_YORK)
+                                        .getDayOfWeek()
+                                        .getValue()
+                                >= 6),
+                "no weekend sessions");
     }
 
     @Test
     void theCalendarReadsIbsSessions() {
         ExecutionEngineClient client = mock(ExecutionEngineClient.class);
-        when(client.hours(any(), any())).thenReturn(new ExecutionEngineClient.MarketHours("SPY", "US/Eastern",
-                List.of(new ExecutionEngineClient.Session("2026-12-30T14:30:00Z", "2026-12-30T21:00:00Z")),
-                List.of(new ExecutionEngineClient.Session("2026-12-30T09:00:00Z", "2026-12-31T01:00:00Z"))));
+        when(client.hours(any(), any()))
+                .thenReturn(new ExecutionEngineClient.MarketHours(
+                        "SPY",
+                        "US/Eastern",
+                        List.of(new ExecutionEngineClient.Session("2026-12-30T14:30:00Z", "2026-12-30T21:00:00Z")),
+                        List.of(new ExecutionEngineClient.Session("2026-12-30T09:00:00Z", "2026-12-31T01:00:00Z"))));
         MarketCalendar calendar = new MarketCalendar(client, Clock.fixed(ny(WED, 8, 0), ZoneOffset.UTC));
 
         Sessions sessions = calendar.sessions();

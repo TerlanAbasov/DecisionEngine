@@ -38,8 +38,14 @@ public class SessionGate {
     }
 
     /** For the status: is the window open, and its current or next span (null for ALWAYS). */
-    public record Status(String mode, String session, boolean open, Instant windowStart, Instant windowEnd,
-                         boolean hoursFromIb, int heldSinceLastOpen) {}
+    public record Status(
+            String mode,
+            String session,
+            boolean open,
+            Instant windowStart,
+            Instant windowEnd,
+            boolean hoursFromIb,
+            int heldSinceLastOpen) {}
 
     public static final DateTimeFormatter WHEN =
             DateTimeFormatter.ofPattern("EEE d MMM HH:mm 'ET'", Locale.ENGLISH).withZone(MarketCalendar.NEW_YORK);
@@ -68,15 +74,17 @@ public class SessionGate {
         Optional<Window> open = windows.stream().filter(w -> w.contains(now)).findFirst();
         if (open.isEmpty()) {
             return Decision.hold("Outside the trading session (" + session.mode().label + ")"
-                    + next(windows, now).map(w -> "; it opens " + WHEN.format(w.start())).orElse(""));
+                    + next(windows, now)
+                            .map(w -> "; it opens " + WHEN.format(w.start()))
+                            .orElse(""));
         }
         Instant closedAt = BarClock.closesAt(flip.barOpen(), flip.timeframe());
         if (intraday(flip) && closedAt.isBefore(open.get().start())) {
             return Decision.hold("The signal bar closed at " + WHEN.format(closedAt)
                     + ", before the session window opened: waiting for a fresh signal");
         }
-        boolean outsideRth = session.mode() != Mode.REGULAR
-                && sessions.regular().stream().noneMatch(w -> w.contains(now));
+        boolean outsideRth =
+                session.mode() != Mode.REGULAR && sessions.regular().stream().noneMatch(w -> w.contains(now));
         return Decision.allow(outsideRth);
     }
 
@@ -93,14 +101,19 @@ public class SessionGate {
             return;
         }
         Instant now = clock.instant();
-        Optional<Window> open = windows(session, calendar.sessions()).stream().filter(w -> w.contains(now)).findFirst();
+        Optional<Window> open = windows(session, calendar.sessions()).stream()
+                .filter(w -> w.contains(now))
+                .findFirst();
         Boolean before = wasOpen;
         wasOpen = open.isPresent();
         if (open.isPresent() && Boolean.FALSE.equals(before)) {
             int count = held.getAndSet(0);
-            log.info("Auto-trading: session window open until {}; {} signal(s) were held while it was closed",
-                    open.get().end(), count);
-            events.publishEvent(new AutoTradeSessionOpenedEvent(session.describe(), open.get().end(), count));
+            log.info(
+                    "Auto-trading: session window open until {}; {} signal(s) were held while it was closed",
+                    open.get().end(),
+                    count);
+            events.publishEvent(new AutoTradeSessionOpenedEvent(
+                    session.describe(), open.get().end(), count));
         }
     }
 
@@ -114,8 +127,13 @@ public class SessionGate {
         List<Window> windows = windows(session, sessions);
         Optional<Window> open = windows.stream().filter(w -> w.contains(now)).findFirst();
         Window shown = open.or(() -> next(windows, now)).orElse(null);
-        return new Status(session.mode().name(), session.describe(), open.isPresent(),
-                shown == null ? null : shown.start(), shown == null ? null : shown.end(), sessions.fromIb(),
+        return new Status(
+                session.mode().name(),
+                session.describe(),
+                open.isPresent(),
+                shown == null ? null : shown.start(),
+                shown == null ? null : shown.end(),
+                sessions.fromIb(),
                 held.get());
     }
 
@@ -126,7 +144,8 @@ public class SessionGate {
             case EXTENDED -> raw.addAll(sessions.extended().isEmpty() ? sessions.regular() : sessions.extended());
             case CUSTOM -> {
                 for (Window regular : sessions.regular()) {
-                    LocalDate day = regular.start().atZone(MarketCalendar.NEW_YORK).toLocalDate();
+                    LocalDate day =
+                            regular.start().atZone(MarketCalendar.NEW_YORK).toLocalDate();
                     raw.add(MarketCalendar.window(day, session.customStart(), session.customEnd()));
                 }
             }

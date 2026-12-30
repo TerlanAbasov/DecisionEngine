@@ -48,10 +48,15 @@ class CommandForwarder {
             SessionGate.Decision decision = gate.check(settings, flip);
             if (!decision.allowed()) {
                 // recorded so the bar is never sent later, but not announced: overnight that was a stream of messages
-                if (commands.record(flip, settings, CommandStatus.SKIPPED, decision.reason()).isPresent()) {
+                if (commands.record(flip, settings, CommandStatus.SKIPPED, decision.reason())
+                        .isPresent()) {
                     skipped++;
                     gate.held();
-                    log.info("Auto-trading: {} {} {} held: {}", flip.side(), flip.symbol(), flip.strategy(),
+                    log.info(
+                            "Auto-trading: {} {} {} held: {}",
+                            flip.side(),
+                            flip.symbol(),
+                            flip.strategy(),
                             decision.reason());
                 }
                 continue;

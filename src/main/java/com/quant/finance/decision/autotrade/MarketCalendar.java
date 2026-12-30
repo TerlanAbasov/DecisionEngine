@@ -39,9 +39,11 @@ public class MarketCalendar {
     public static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
     /** Every symbol traded is a US stock: one liquid ETF's calendar is the market's. */
     static final String REFERENCE = "SPY";
+
     static final Duration KEEP = Duration.ofHours(6);
     static final Duration RETRY = Duration.ofMinutes(10);
-    private static final Request.Options TIMEOUTS = new Request.Options(3, TimeUnit.SECONDS, 20, TimeUnit.SECONDS, true);
+    private static final Request.Options TIMEOUTS =
+            new Request.Options(3, TimeUnit.SECONDS, 20, TimeUnit.SECONDS, true);
 
     private final ExecutionEngineClient client;
     private final Clock clock;
@@ -70,14 +72,18 @@ public class MarketCalendar {
                     throw new IllegalStateException("IB listed no regular session for " + REFERENCE);
                 }
                 if (cached == null || !cached.fromIb()) {
-                    log.info("Auto-trading: market hours from IB, next regular session {}", fromIb.regular().get(0));
+                    log.info(
+                            "Auto-trading: market hours from IB, next regular session {}",
+                            fromIb.regular().get(0));
                 }
                 cached = fromIb;
                 validUntil = now.plus(KEEP);
             } catch (RuntimeException e) {
                 if (cached == null || cached.fromIb()) {
-                    log.warn("Auto-trading: market hours not available from ExecutionEngine ({}); using weekdays"
-                            + " 09:30–16:00 New York until it answers", e.getMessage());
+                    log.warn(
+                            "Auto-trading: market hours not available from ExecutionEngine ({}); using weekdays"
+                                    + " 09:30–16:00 New York until it answers",
+                            e.getMessage());
                 }
                 cached = weekdays(now);
                 validUntil = now.plus(RETRY);
@@ -102,7 +108,9 @@ public class MarketCalendar {
     }
 
     static Window window(LocalDate day, LocalTime start, LocalTime end) {
-        return new Window(day.atTime(start).atZone(NEW_YORK).toInstant(), day.atTime(end).atZone(NEW_YORK).toInstant());
+        return new Window(
+                day.atTime(start).atZone(NEW_YORK).toInstant(),
+                day.atTime(end).atZone(NEW_YORK).toInstant());
     }
 
     /** The calendar still lists a session after {@code now} (IB lists only the coming days). */
