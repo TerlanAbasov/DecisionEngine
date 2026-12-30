@@ -1,0 +1,58 @@
+databaseChangeLog:
+    -   changeSet:
+            id: 20261231-app-param
+            author: Tarlan Abasov
+            comment: >
+                Runtime parameters of the engines, one row per (scope, key). A row overrides the default the engine
+                has in code; no row means the default. Each key's type and allowed range live in the engine's code,
+                and every parameter takes effect without a restart. Secrets and connection settings never go here.
+            changes:
+                -   createTable:
+                        tableName: app_param
+                        columns:
+                            -   column:
+                                    name: id
+                                    type: BIGINT
+                                    autoIncrement: true
+                                    constraints:
+                                        primaryKey: true
+                            -   column:
+                                    name: scope
+                                    type: VARCHAR(20)
+                                    remarks: DECISION | EXECUTION | UI
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: param_key
+                                    type: VARCHAR(100)
+                                    remarks: e.g. marketData.maxStreams
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: param_value
+                                    type: VARCHAR(500)
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: description
+                                    type: VARCHAR(500)
+                            -   column:
+                                    name: created_at
+                                    type: TIMESTAMP
+                                    defaultValueComputed: CURRENT_TIMESTAMP
+                                    constraints:
+                                        nullable: false
+                            -   column:
+                                    name: updated_at
+                                    type: TIMESTAMP
+                            -   column:
+                                    name: updated_by
+                                    type: VARCHAR(100)
+                -   addUniqueConstraint:
+                        tableName: app_param
+                        columnNames: scope, param_key
+                        constraintName: uq_app_param_scope_key
+                -   sql:
+                        sql: >
+                            ALTER TABLE app_param ADD CONSTRAINT ck_app_param_scope
+                            CHECK (scope IN ('DECISION', 'EXECUTION', 'UI'))
