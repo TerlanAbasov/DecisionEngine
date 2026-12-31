@@ -60,6 +60,20 @@ class TelegramSenderTest {
     }
 
     @Test
+    void switchedOffNotificationsAreNotSentButRepliesStillAre() throws Exception {
+        RecordingApi api = new RecordingApi();
+        ApplicationProperties properties = properties(true);
+        properties.getTelegram().setNotificationsEnabled(false);
+        TelegramSender sender = new TelegramSender(api, properties, new MutableClock(Instant.EPOCH));
+
+        sender.notify("<b>alert</b>");
+        sender.send("42", "reply", List.of());
+        sender.shutdown();
+
+        assertThat(api.sent).containsExactly("42:reply");
+    }
+
+    @Test
     void notifiesTheConfiguredChat() throws Exception {
         RecordingApi api = new RecordingApi();
         TelegramSender sender = new TelegramSender(api, properties(true), new MutableClock(Instant.EPOCH));

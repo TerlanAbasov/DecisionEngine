@@ -22,13 +22,18 @@ import lombok.extern.slf4j.Slf4j;
 public final class Backtester {
 
     /** Emit a per-(strategy × stock) INFO line while running a portfolio. */
-    private final boolean tracePerSymbol;
+    private final java.util.function.BooleanSupplier tracePerSymbol;
 
     public Backtester() {
         this(true);
     }
 
     public Backtester(boolean tracePerSymbol) {
+        this(() -> tracePerSymbol);
+    }
+
+    /** {@code tracePerSymbol} is asked at each portfolio run, so the setting can change between runs. */
+    public Backtester(java.util.function.BooleanSupplier tracePerSymbol) {
         this.tracePerSymbol = tracePerSymbol;
     }
 
@@ -96,7 +101,7 @@ public final class Backtester {
             BarSeries bars, TradingStrategy strategy, Map<String, Double> params, BacktestConfig config) {
         long startMillis = System.currentTimeMillis();
         Series series = computeSeries(bars, strategy, params, config);
-        if (tracePerSymbol && log.isInfoEnabled()) {
+        if (tracePerSymbol.getAsBoolean() && log.isInfoEnabled()) {
             double totalReturn = 0;
             for (double barNet : series.net) {
                 if (!Double.isNaN(barNet)) {
@@ -634,7 +639,7 @@ public final class Backtester {
         double[] drawdown = PerformanceMetrics.drawdown(equity);
         Map<String, Double> metrics =
                 PerformanceMetrics.compute(net, positionA, absPosition, bench, trades, config, dates);
-        if (tracePerSymbol) {
+        if (tracePerSymbol.getAsBoolean()) {
             log.info(
                     "Backtest: pairs_trading × {}/{} — {} common bars, {} trades",
                     legA.symbol,
@@ -780,7 +785,7 @@ public final class Backtester {
         double[] drawdown = PerformanceMetrics.drawdown(equity);
         Map<String, Double> metrics =
                 PerformanceMetrics.compute(net, position, absPosition, bench, trades, config, dates);
-        if (tracePerSymbol) {
+        if (tracePerSymbol.getAsBoolean()) {
             log.info(
                     "Backtest: {} × {} -> {}/{} — {} common bars, {} trades",
                     strategy.name(),

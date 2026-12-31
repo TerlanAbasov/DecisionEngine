@@ -2,6 +2,7 @@ package com.quant.finance.decision.autotrade;
 
 import com.quant.finance.decision.config.ApplicationProperties;
 import com.quant.finance.decision.config.ExecutorConfig;
+import com.quant.finance.decision.config.TickTrigger;
 import com.quant.finance.decision.event.Events.SignalFlipEvent;
 import com.quant.finance.decision.service.StrategyService;
 import com.quant.finance.decision.service.UniverseService;
@@ -87,10 +88,17 @@ public class SignalWatchJob {
         }
         since = clock.instant();
         scheduler.initialize();
-        int seconds = Math.max(5, properties.getAutotrade().getTickSeconds());
-        scheduler.scheduleWithFixedDelay(this::tick, clock.instant().plus(START_DELAY), Duration.ofSeconds(seconds));
+        // the interval is read at every wake-up, so app_param autotrade.tickInterval applies without a restart
+        TickTrigger ticks = new TickTrigger(
+                this::tick,
+                START_DELAY,
+                () -> Duration.ofSeconds(Math.max(5, properties.getAutotrade().getTickSeconds())),
+                clock);
+        scheduler.schedule(ticks, ticks);
         started = true;
-        log.info("Signal watch: checking watched strategies every {} s", seconds);
+        log.info(
+                "Signal watch: checking watched strategies every {} s",
+                Math.max(5, properties.getAutotrade().getTickSeconds()));
     }
 
     /** A live bar arrived: check soon rather than at the next tick (the schedule decides what is actually due). */

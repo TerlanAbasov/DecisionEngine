@@ -3,6 +3,7 @@ package com.quant.finance.decision.autotrade;
 import com.quant.finance.decision.autotrade.CommandForwarder.Outcome;
 import com.quant.finance.decision.autotrade.SignalScanner.Result;
 import com.quant.finance.decision.config.ApplicationProperties;
+import com.quant.finance.decision.config.TickTrigger;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import jakarta.annotation.PreDestroy;
@@ -69,11 +70,11 @@ public class AutoTradeJob {
 
     @EventListener(ApplicationReadyEvent.class)
     void start() {
-        int tickSeconds = tickSeconds();
-        scheduler.scheduleWithFixedDelay(
-                this::tick, clock.instant().plus(START_DELAY), Duration.ofSeconds(tickSeconds));
+        // the interval is read at every wake-up, so app_param autotrade.tickInterval applies without a restart
+        TickTrigger ticks = new TickTrigger(this::tick, START_DELAY, () -> Duration.ofSeconds(tickSeconds()), clock);
+        scheduler.schedule(ticks, ticks);
         started = true;
-        log.info("Auto-trading: checking every {} s while switched on", tickSeconds);
+        log.info("Auto-trading: checking every {} s while switched on", tickSeconds());
     }
 
     /** A live bar arrived: check soon rather than at the next tick (the schedule decides what is actually due). */
