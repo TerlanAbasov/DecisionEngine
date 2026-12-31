@@ -69,6 +69,11 @@ public class SecurityConfig {
                         // restarts IB streams in ExecutionEngine / refills live windows
                         .requestMatchers(HttpMethod.POST, "/api/autotrade/live-feed/**")
                         .hasRole("ADMIN")
+                        // runtime parameters: reading is open to every user, changing needs ADMIN
+                        .requestMatchers(HttpMethod.PUT, "/api/params/**")
+                        .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/params/**")
+                        .hasRole("ADMIN")
                         // runs systemctl restart / stop on this app's unit
                         .requestMatchers("/api/engine/**")
                         .hasRole("ADMIN")

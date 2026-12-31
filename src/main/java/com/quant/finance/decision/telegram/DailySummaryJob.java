@@ -44,6 +44,9 @@ public class DailySummaryJob {
     private final LiveEventLog liveEvents;
     private final ApplicationProperties properties;
     private final Clock clock;
+    /** The next summary; replaced when its time changes. */
+    private volatile java.util.concurrent.ScheduledFuture<?> next;
+
     private final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
 
     public DailySummaryJob(
@@ -75,8 +78,26 @@ public class DailySummaryJob {
             return;
         }
         scheduler.initialize();
-        scheduler.schedule(this::send, new CronTrigger(telegram.getDailySummaryCron(), zone()));
-        log.info("Telegram daily summary at '{}' {}", telegram.getDailySummaryCron(), zone());
+        schedule();
+    }
+
+    private synchronized void schedule() {
+        if (next != null) {
+            next.cancel(false);
+        }
+        String cron = properties.getTelegram().getDailySummaryCron();
+        next = scheduler.schedule(this::send, new CronTrigger(cron, zone()));
+        log.info("Telegram daily summary at '{}' {}", cron, zone());
+    }
+
+    /** app_param telegram.dailySummaryTime or dailySummaryZone changed: the next summary follows the new time. */
+    @EventListener
+    void onParamChanged(com.quant.finance.decision.param.ParamChangedEvent event) {
+        boolean timing = event.param() == com.quant.finance.decision.config.DecisionParam.TELEGRAM_DAILY_SUMMARY_TIME
+                || event.param() == com.quant.finance.decision.config.DecisionParam.TELEGRAM_DAILY_SUMMARY_ZONE;
+        if (timing && next != null) {
+            schedule();
+        }
     }
 
     @PreDestroy

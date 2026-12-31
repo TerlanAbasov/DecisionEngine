@@ -7,6 +7,10 @@ import org.springframework.context.annotation.Configuration;
 
 @Getter
 @Setter
+/**
+ * The application.* settings. The volatile fields can also be set at runtime from app_param (see {@link DecisionParam}
+ * and {@code ParamService}), so read them each time they are used rather than once.
+ */
 @ConfigurationProperties(prefix = "application")
 @Configuration
 public class ApplicationProperties {
@@ -20,21 +24,21 @@ public class ApplicationProperties {
     private final Security security = new Security();
     private final Telegram telegram = new Telegram();
     private final Engine engine = new Engine();
-    private double defaultHistoryYears = 6.5;
+    private volatile double defaultHistoryYears = 6.5;
     private String corsAllowedOrigins = "http://localhost:5173";
 
     @Setter
     @Getter
     public static class Backtest {
-        private int threads = 50;
-        private boolean tracePerSymbol = true;
-        private int runAllMaxDays = 400;
+        private volatile int threads = 50;
+        private volatile boolean tracePerSymbol = true;
+        private volatile int runAllMaxDays = 400;
     }
 
     @Setter
     @Getter
     public static class Data {
-        private long freshDays = 4;
+        private volatile long freshDays = 4;
     }
 
     @Setter
@@ -43,7 +47,7 @@ public class ApplicationProperties {
         private String apiKeyId = "";
         private String apiSecretKey = "";
         private String dataBaseUrl = "https://data.alpaca.markets";
-        private String feed = "iex";
+        private volatile String feed = "iex";
         private String timeframe = "1Day";
     }
 
@@ -76,7 +80,7 @@ public class ApplicationProperties {
     @Setter
     @Getter
     public static class Autotrade {
-        private int tickSeconds = 30;
+        private volatile int tickSeconds = 30;
     }
 
     @Setter
@@ -106,12 +110,14 @@ public class ApplicationProperties {
 
         private String botToken = "";
         /** Without the @; used in link instructions and to accept /command@ThisBot in group chats. */
-        private String botUsername = "";
+        private volatile String botUsername = "";
         /** The chat notifications go to (a group's id is negative). */
-        private String notifyChatId = "";
+        private volatile String notifyChatId = "";
+        /** Off: nothing goes to the notification chat; the bot still answers commands (app_param telegram.notificationsEnabled). */
+        private volatile boolean notificationsEnabled = true;
 
-        private String dailySummaryCron = "0 30 16 * * MON-FRI";
-        private String dailySummaryZone = "America/New_York";
+        private volatile String dailySummaryCron = "0 30 16 * * MON-FRI";
+        private volatile String dailySummaryZone = "America/New_York";
     }
 
     @Setter

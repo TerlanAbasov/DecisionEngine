@@ -8,8 +8,10 @@ import io.micrometer.context.integration.Slf4jThreadLocalAccessor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -19,6 +21,7 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 @RequiredArgsConstructor
+@Slf4j
 public class ExecutorConfig {
 
     public static final String BACKTEST_EXECUTOR = "backtestExecutor";
@@ -35,6 +38,8 @@ public class ExecutorConfig {
             ContextSnapshotFactory.builder().build();
 
     private final ApplicationProperties properties;
+    /** The backtest pool itself (the bean is a context-propagating wrapper), kept to resize it. */
+    private volatile ThreadPoolExecutor backtestPool;
 
     /**
      * Runs one backtest job at a time (orchestration, transaction, persistence); the compute fans out onto {@link #BACKTEST_EXECUTOR}.
@@ -63,7 +68,25 @@ public class ExecutorConfig {
                 return thread;
             }
         };
-        ExecutorService executor = Executors.newFixedThreadPool(threadCount, threadFactory);
+        ThreadPoolExecutor executor = (ThreadPoolExecutor) Executors.newFixedThreadPool(threadCount, threadFactory);
+        backtestPool = executor;
         return ContextExecutorService.wrap(executor, CONTEXT_SNAPSHOTS);
+    }
+
+    /** app_param backtest.threads changed: resize the pool; running backtests keep their threads until they finish. */
+    @org.springframework.context.event.EventListener
+    public void onParamChanged(com.quant.finance.decision.param.ParamChangedEvent event) {
+        if (event.param() != com.quant.finance.decision.config.DecisionParam.BACKTEST_THREADS || backtestPool == null) {
+            return;
+        }
+        int threads = Math.max(1, Integer.parseInt(event.value()));
+        if (threads > backtestPool.getMaximumPoolSize()) {
+            backtestPool.setMaximumPoolSize(threads);
+            backtestPool.setCorePoolSize(threads);
+        } else {
+            backtestPool.setCorePoolSize(threads);
+            backtestPool.setMaximumPoolSize(threads);
+        }
+        log.info("Backtest pool resized to {} threads", threads);
     }
 }

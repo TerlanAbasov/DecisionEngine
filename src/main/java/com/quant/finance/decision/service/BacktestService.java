@@ -100,7 +100,7 @@ public class BacktestService {
             @org.springframework.beans.factory.annotation.Qualifier(ExecutorConfig.BACKTEST_EXECUTOR)
                     ExecutorService executor,
             ApplicationProperties properties) {
-        this.backtester = new Backtester(properties.getBacktest().isTracePerSymbol());
+        this.backtester = new Backtester(() -> properties.getBacktest().isTracePerSymbol());
         this.properties = properties;
         this.marketData = marketData;
         this.strategies = strategies;

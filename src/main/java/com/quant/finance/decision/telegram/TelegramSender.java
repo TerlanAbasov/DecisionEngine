@@ -52,10 +52,18 @@ public class TelegramSender {
         return properties.getTelegram().isEnabled();
     }
 
-    /** To the notification chat (application.telegram.notify-chat-id); nothing when the bot is off or no chat is set. */
+    /** The bot is on and notifications are not switched off; replies to commands only need {@link #enabled()}. */
+    private boolean notifying() {
+        return enabled() && properties.getTelegram().isNotificationsEnabled();
+    }
+
+    /**
+     * To the notification chat (app_param telegram.chatId); nothing when the bot is off, notifications are switched
+     * off (telegram.notificationsEnabled) or no chat is set.
+     */
     public void notify(String html) {
         String chatId = properties.getTelegram().getNotifyChatId();
-        if (!enabled() || chatId == null || chatId.isBlank()) {
+        if (!notifying() || chatId == null || chatId.isBlank()) {
             return;
         }
         send(chatId, html, List.of());
@@ -64,7 +72,7 @@ public class TelegramSender {
     /** To the notification chat, with buttons. */
     public void notify(String html, List<List<Button>> rows) {
         String chatId = properties.getTelegram().getNotifyChatId();
-        if (!enabled() || chatId == null || chatId.isBlank()) {
+        if (!notifying() || chatId == null || chatId.isBlank()) {
             return;
         }
         send(chatId, html, rows);
