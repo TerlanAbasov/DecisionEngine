@@ -56,4 +56,27 @@ class UserLoggingFilterTest {
         assertThat(seen).isEqualTo(UserLoggingFilter.ANONYMOUS);
         assertThat(MDC.get(UserLoggingFilter.MDC_KEY)).isNull();
     }
+
+    @Test
+    void everyRequestIsAuditedButPolledReadsAndPreflights() {
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("GET", "/api/params"))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("GET", "/api/autotrade/settings"))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("PUT", "/api/params/data.freshDays"))
+                .isTrue();
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("POST", "/api/autotrade/status"))
+                .isTrue();
+
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("GET", "/api/autotrade/status"))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("GET", "/api/autotrade/commands"))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("GET", "/api/backtests/jobs/abc-1"))
+                .isFalse();
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("GET", "/api/autotrade/statuses"))
+                .isTrue(); // only the polled path itself and what is below it
+        org.assertj.core.api.Assertions.assertThat(UserLoggingFilter.audited("OPTIONS", "/api/params"))
+                .isFalse();
+    }
 }
