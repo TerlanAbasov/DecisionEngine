@@ -12,7 +12,10 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -49,6 +52,9 @@ public class MarketCalendar {
     private final Clock clock;
     private volatile Sessions cached;
     private volatile Instant validUntil = Instant.EPOCH;
+    private final AtomicBoolean refreshing = new AtomicBoolean();
+    /** Where {@link #regularOpen} asks ExecutionEngine when the calendar is missing or old (tests run it inline). */
+    Executor background = ForkJoinPool.commonPool();
 
     MarketCalendar(ExecutionEngineClient client, Clock clock) {
         this.client = client;
@@ -89,6 +95,41 @@ public class MarketCalendar {
                 validUntil = now.plus(RETRY);
             }
             return cached;
+        }
+    }
+
+    /**
+     * Whether the regular session is open at {@code time}, holidays and early closes included, without waiting for
+     * ExecutionEngine (so a check under a lock can call it): a missing or old calendar is asked for in the background,
+     * and until one that reaches {@code time} is known the answer is weekdays 09:30–16:00 New York.
+     */
+    public boolean regularOpen(Instant time) {
+        Sessions current = cached;
+        boolean usable = current != null && covers(current, time);
+        if (!usable || !clock.instant().isBefore(validUntil)) {
+            refreshInBackground();
+        }
+        Sessions sessions = usable ? current : weekdays(time);
+        return sessions.regular().stream().anyMatch(w -> w.contains(time));
+    }
+
+    private void refreshInBackground() {
+        if (!refreshing.compareAndSet(false, true)) {
+            return;
+        }
+        try {
+            background.execute(() -> {
+                try {
+                    sessions();
+                } catch (RuntimeException e) {
+                    log.warn("Auto-trading: market hours refresh failed: {}", e.getMessage());
+                } finally {
+                    refreshing.set(false);
+                }
+            });
+        } catch (RuntimeException e) {
+            refreshing.set(false);
+            log.warn("Auto-trading: market hours refresh not started: {}", e.getMessage());
         }
     }
 

@@ -59,6 +59,22 @@ class TelegramNotifierTest {
     }
 
     @Test
+    void aDataGapIsSentOnlyWhileTheMarketIsOpen() {
+        com.quant.finance.decision.autotrade.MarketCalendar calendar =
+                mock(com.quant.finance.decision.autotrade.MarketCalendar.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(notifier, "calendar", calendar);
+
+        org.mockito.Mockito.when(calendar.regularOpen(any())).thenReturn(false); // after an evening restart
+        notifier.on(incident(LiveIncident.Kind.RESET, null));
+        notifier.on(incident(LiveIncident.Kind.GAP, "AAPL"));
+        verify(sender, never()).notifyThrottled(eq("live-gap"), any(), anyString());
+
+        org.mockito.Mockito.when(calendar.regularOpen(any())).thenReturn(true);
+        notifier.on(incident(LiveIncident.Kind.RESET, null));
+        verify(sender).notifyThrottled(eq("live-gap"), any(), contains("Live data gap"));
+    }
+
+    @Test
     void streamDownAndBackAreAlwaysSentWhileBehindAndGapsAreThrottled() {
         notifier.on(incident(LiveIncident.Kind.STREAM_DOWN, null));
         notifier.on(incident(LiveIncident.Kind.STREAM_UP, null));
