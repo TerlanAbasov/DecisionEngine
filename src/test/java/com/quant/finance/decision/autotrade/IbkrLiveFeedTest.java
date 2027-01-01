@@ -228,6 +228,21 @@ class IbkrLiveFeedTest {
     }
 
     @Test
+    void onAMarketHolidayAWindowWithoutNewBarsIsNotBehind() {
+        MarketCalendar calendar = mock(MarketCalendar.class);
+        when(calendar.regularOpen(any())).thenReturn(false); // IB's calendar: closed although a weekday
+        org.springframework.test.util.ReflectionTestUtils.setField(feed, "calendar", calendar);
+        feed.onStreamOpened();
+        read(); // newest bar 14:59
+
+        clock.set(Instant.parse("2026-12-07T15:10:00Z"));
+        feed.onActivity();
+
+        assertThat(feed.status().windows().get(0).behind()).isFalse();
+        assertThat(feed.dataThrough("AAPL", Base.MIN1)).isEqualTo(at("15:00"));
+    }
+
+    @Test
     void aWindowThatStopsGettingBarsInRegularHoursIsReadFromBarsEvenWhileTheStreamIsUp() {
         feed.onStreamOpened();
         read(); // newest bar 14:59

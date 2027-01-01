@@ -27,8 +27,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.ContextClosedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
@@ -56,6 +58,10 @@ public class TelegramNotifier {
     private final Environment environment;
     private final Map<String, Deque<Instant>> failedLogins = new ConcurrentHashMap<>();
     private final ButtonCommands buttons;
+    /** Whether the market is open, so a data gap outside it isn't sent. */
+    @Lazy
+    @Autowired(required = false)
+    private com.quant.finance.decision.autotrade.MarketCalendar calendar;
 
     static final Duration BEHIND_ALERT_EVERY = Duration.ofMinutes(15);
     static final Duration GAP_ALERT_EVERY = Duration.ofMinutes(15);
@@ -257,12 +263,19 @@ public class TelegramNotifier {
                                 + (incident.symbol() == null
                                         ? ""
                                         : "\nRestart its stream: " + code("/resubscribe " + incident.symbol())));
-            case GAP, RESET ->
+            case GAP, RESET -> {
+                if (calendar != null && !calendar.regularOpen(clock.instant())) {
+                    // e.g. after an ExecutionEngine restart outside market hours: the windows refill from /bars and
+                    // nothing trades meanwhile, so it is logged (LiveIncident) but not sent
+                    log.info("Live data gap outside the regular session, not sent to Telegram: {}", incident.detail());
+                    return;
+                }
                 sender.notifyThrottled(
                         "live-gap",
                         GAP_ALERT_EVERY,
                         "🕳 <b>Live data gap</b>\n" + detail + "\nSame alerts muted for " + GAP_ALERT_EVERY.toMinutes()
                                 + " min.");
+            }
             case STORE_FAILED ->
                 sender.notifyThrottled(
                         "live-store",

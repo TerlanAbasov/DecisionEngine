@@ -33,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -96,6 +97,10 @@ public class IbkrLiveFeed {
     private Thread reader;
     private ScheduledExecutorService maintenance;
     private ExecutorService ownStoreWriter;
+    /** IB's market calendar through ExecutionEngine: holidays and early closes for {@link #isBehind}. */
+    @Lazy
+    @Autowired(required = false)
+    private MarketCalendar calendar;
 
     @Autowired
     public IbkrLiveFeed(
@@ -576,15 +581,20 @@ public class IbkrLiveFeed {
     }
 
     /** During regular hours, a 1-minute window whose newest bar is older than {@link #FRESH_WITHIN}. Under the lock. */
-    private static boolean isBehind(Key key, Window window, Instant now) {
-        if (key.base() != Base.MIN1 || !isRegularHours(now) || window.bars.coveredFrom() == null) {
+    private boolean isBehind(Key key, Window window, Instant now) {
+        if (key.base() != Base.MIN1 || !regularHours(now) || window.bars.coveredFrom() == null) {
             return false;
         }
         Instant last = window.bars.lastBarTime();
         return last == null || end(Base.MIN1, last).plus(FRESH_WITHIN).isBefore(now);
     }
 
-    /** Weekdays from 09:30 to 16:00 in New York (holidays not known: a quiet holiday just reads /bars). */
+    /** The regular session from IB's calendar (holidays and early closes), else {@link #isRegularHours}. */
+    boolean regularHours(Instant now) {
+        return calendar != null ? calendar.regularOpen(now) : isRegularHours(now);
+    }
+
+    /** Weekdays from 09:30 to 16:00 in New York, holidays unknown: the answer without IB's calendar. */
     static boolean isRegularHours(Instant now) {
         ZonedDateTime newYork = now.atZone(NEW_YORK);
         DayOfWeek day = newYork.getDayOfWeek();
